@@ -32,7 +32,8 @@ OAuth uses PKCE S256 and binds client ID, redirect URI, resource, and scope. Cli
 
 - `list_documents`
 - `get_document`
-- `create_document` personally or in a writable space
+- `create_document` personally or in a writable space, with optional folder `path` and `tags` to add to existing Markdown frontmatter
+- `move_document` with `path`, `spaceId`, or both. Omitted fields stay unchanged. Set `path` to `null` or `""` for root and `spaceId` to `null` for personal. Changing spaces requires document admin access and write access to the affected spaces.
 - `update_document` with mandatory revision precondition
 - `rename_document` with mandatory revision precondition
 - `archive_document`
@@ -40,6 +41,7 @@ OAuth uses PKCE S256 and binds client ID, redirect URI, resource, and scope. Cli
 - `add_comment`
 - `reply_to_comment`
 - `set_comment_resolved`
+- `create_space` with a name of 1–100 characters
 - `rename_space`
 
 Tool names are action-specific and include MCP read-only/destructive/idempotent/open-world annotations. Local CLI authentication, local file/stdin input, and sync diagnostics are transport concerns, so they are not remote model tools.

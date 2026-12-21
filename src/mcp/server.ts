@@ -2,12 +2,17 @@ import { createHash } from "node:crypto"
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server"
 import { z } from "zod"
 import {
+	applyFolderPathToContent,
+	applyInitialDocumentMetadata,
 	createPersonalDocument,
 	deletePersonalDocument,
 	getDocumentTitle,
+	moveDocumentToSpace,
 	replaceDocumentContent,
+	syncDocumentMetadata,
 } from "@/app/features/documents"
-import { createSpaceDocument, Space } from "@/schema"
+import { getPath } from "@/app/features/editor"
+import { createSpace, createSpaceDocument, Space } from "@/schema"
 import {
 	addCommentReply,
 	createCommentThreadFromQuote,
@@ -232,16 +237,19 @@ function createAlkalyeServer(credential: string | undefined) {
 		{
 			title: "Create document",
 			description:
-				"Create a personal document, or pass spaceId to create in one of the user’s spaces.",
+				"Create a personal document or pass spaceId for a writable space. Optionally set a folder path and add tags.",
 			inputSchema: z.object({
 				spaceId: z.string().optional(),
 				content: z.string(),
+				path: z.string().optional(),
+				tags: z.array(z.string()).optional(),
 			}),
 			...toolMetadata(
 				z.object({
 					documentId: z.string(),
 					spaceId: z.string().optional(),
 					title: z.string(),
+					path: z.string().nullable(),
 					revision: z.string(),
 				}),
 			),
@@ -252,14 +260,16 @@ function createAlkalyeServer(credential: string | undefined) {
 				openWorldHint: false,
 			},
 		},
-		async ({ spaceId, content }) =>
+		async ({ spaceId, content: markdown, path, tags }) =>
 			withUser(credential, async (account, sync) => {
+				let content = applyInitialDocumentMetadata(markdown, path, tags)
 				if (!spaceId) {
 					let document = await createPersonalDocument(account, content)
 					await sync()
 					return toolResult({
 						documentId: document.$jazz.id,
 						title: getDocumentTitle(content),
+						path: getPath(content),
 						revision: documentRevision(content),
 					})
 				}
@@ -294,7 +304,93 @@ function createAlkalyeServer(credential: string | undefined) {
 					documentId: document.$jazz.id,
 					spaceId,
 					title: getDocumentTitle(content),
+					path: getPath(content),
 					revision: documentRevision(content),
+				})
+			}),
+	)
+
+	server.registerTool(
+		"move_document",
+		{
+			title: "Move document",
+			description:
+				"Move a document to a folder or space, or both. Set path to null or an empty string for root and spaceId to null for personal. Omit either to keep it unchanged.",
+			inputSchema: z.object({
+				documentId: z.string(),
+				spaceId: z.string().nullable().optional(),
+				path: z.string().nullable().optional(),
+			}),
+			...toolMetadata(
+				z.object({
+					documentId: z.string(),
+					spaceId: z.string().nullable(),
+					path: z.string().nullable(),
+					revision: z.string(),
+					updatedAt: z.string(),
+				}),
+			),
+			annotations: writeAnnotations(false),
+		},
+		async ({ documentId, spaceId, path }) =>
+			withUser(credential, async (account, sync) => {
+				if (spaceId === undefined && path === undefined)
+					return toolError("Provide spaceId, path, or both.")
+				let { document, loaded } = await locateUserDocument(account, documentId)
+				let accountId = account.$jazz.id
+				requireWriteAccess(document.$jazz.owner, accountId)
+				let currentSpaceId = document.spaceId
+				let changeSpace =
+					spaceId !== undefined && spaceId !== (currentSpaceId ?? null)
+				let destination = null
+				if (changeSpace) {
+					if (document.$jazz.owner.getRoleOf(accountId) !== "admin")
+						return toolError(
+							"Moving between spaces requires document admin access.",
+						)
+					if (currentSpaceId) {
+						let source = loaded.root.spaces?.find(
+							space => space?.$jazz.id === currentSpaceId,
+						)
+						if (!source?.$isLoaded)
+							return toolError("Source space is unavailable.")
+						requireWriteAccess(source.$jazz.owner, accountId)
+					}
+					if (spaceId !== null) {
+						let target = loaded.root.spaces?.find(
+							space => space?.$jazz.id === spaceId,
+						)
+						if (!target?.$isLoaded) return toolError("Space not found")
+						requireWriteAccess(target.$jazz.owner, accountId)
+						destination = { id: target.$jazz.id, name: target.name }
+					}
+				}
+				if (path !== undefined) {
+					let content = document.content.toString()
+					let next = applyFolderPathToContent(content, path)
+					if (next !== content) {
+						if (!(await replaceDocumentContent(document, next)))
+							return toolError("Document is being edited. Try again shortly.")
+						document.$jazz.set("updatedAt", new Date())
+						syncDocumentMetadata(document)
+					}
+				}
+				if (changeSpace) {
+					await moveDocumentToSpace({
+						doc: document,
+						currentSpaceId,
+						destination,
+						me: loaded,
+					})
+				}
+				await sync()
+				let content = document.content.toString()
+				return toolResult({
+					documentId,
+					spaceId: document.spaceId ?? null,
+					path: getPath(content),
+					revision: documentRevision(content),
+					updatedAt: document.updatedAt.toISOString(),
 				})
 			}),
 	)
@@ -478,6 +574,26 @@ function createAlkalyeServer(credential: string | undefined) {
 	)
 
 	server.registerTool(
+		"create_space",
+		{
+			title: "Create space",
+			description: "Create a space in the connected user’s account.",
+			inputSchema: z.object({ name: z.string().min(1).max(100) }),
+			...toolMetadata(z.object({ spaceId: z.string(), name: z.string() })),
+			annotations: writeAnnotations(false),
+		},
+		async ({ name }) =>
+			withUser(credential, async (account, sync) => {
+				let loaded = await account.$jazz.ensureLoaded({
+					resolve: { root: { spaces: true } },
+				})
+				let space = createSpace(name, loaded.root)
+				await sync()
+				return toolResult({ spaceId: space.$jazz.id, name: space.name })
+			}),
+	)
+
+	server.registerTool(
 		"rename_space",
 		{
 			title: "Rename space",
@@ -546,6 +662,14 @@ async function findUserDocument(
 	account: Awaited<ReturnType<typeof openUserAccount>>["account"],
 	documentId: string,
 ) {
+	let { document } = await locateUserDocument(account, documentId)
+	return document
+}
+
+async function locateUserDocument(
+	account: Awaited<ReturnType<typeof openUserAccount>>["account"],
+	documentId: string,
+) {
 	let loaded = await account.$jazz.ensureLoaded({
 		resolve: {
 			root: {
@@ -572,7 +696,7 @@ async function findUserDocument(
 	})
 	if (!document.$isLoaded) throw new Error("Document is unavailable")
 	if (document.deletedAt) throw new Error("Document is archived")
-	return document
+	return { document, loaded }
 }
 
 function documentSummary(
