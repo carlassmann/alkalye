@@ -187,9 +187,17 @@ describe("Alkalye MCP tool catalog", () => {
 				title: "Project",
 			})
 		}
+		let ensureLoaded = vi.spyOn(account.$jazz, "ensureLoaded")
 		let filtered = await client.callTool({
 			name: "list_documents",
 			arguments: { space: "TEAM" },
+		})
+		expect(ensureLoaded).toHaveBeenLastCalledWith({
+			resolve: {
+				root: {
+					spaces: { $each: { $onError: "catch" } },
+				},
+			},
 		})
 		expect(filtered.structuredContent).toMatchObject({
 			personal: [],
@@ -206,6 +214,17 @@ describe("Alkalye MCP tool catalog", () => {
 			name: "list_documents",
 			arguments: { space: "personal" },
 		})
+		expect(ensureLoaded).toHaveBeenLastCalledWith({
+			resolve: {
+				root: {
+					documents: {
+						$each: { content: true, $onError: "catch" },
+					},
+					spaces: { $each: { $onError: "catch" } },
+				},
+			},
+		})
+		ensureLoaded.mockRestore()
 		expect(personal.structuredContent).toMatchObject({ spaces: [] })
 		expect(JSON.stringify(personal.structuredContent)).not.toContain("Project")
 		for (let space of ["personal", "Other"]) {

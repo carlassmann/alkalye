@@ -130,6 +130,66 @@ function createAlkalyeServer(credential: string | undefined) {
 		},
 		async ({ space: ref }) =>
 			withUser(credential, async account => {
+				if (isPersonalSpaceRef(ref)) {
+					let loaded = await account.$jazz.ensureLoaded({
+						resolve: {
+							root: {
+								documents: {
+									$each: { content: true, $onError: "catch" },
+								},
+								spaces: { $each: { $onError: "catch" } },
+							},
+						},
+					})
+					let sharedSpaceIds = new Set(
+						(loaded.root.spaces ?? []).flatMap(space =>
+							space?.$isLoaded ? [space.$jazz.id] : [],
+						),
+					)
+					let personal = loaded.root.documents.flatMap(document =>
+						document?.$isLoaded &&
+						!document.deletedAt &&
+						(!document.spaceId || !sharedSpaceIds.has(document.spaceId))
+							? [documentSummary(document, undefined)]
+							: [],
+					)
+					return toolResult({ personal, spaces: [] })
+				}
+				if (ref !== undefined) {
+					let loaded = await account.$jazz.ensureLoaded({
+						resolve: {
+							root: {
+								spaces: { $each: { $onError: "catch" } },
+							},
+						},
+					})
+					let available = (loaded.root.spaces ?? []).flatMap(space =>
+						space?.$isLoaded ? [space] : [],
+					)
+					let result = resolveSpaceByRef(available, ref)
+					if (result.status === "ambiguous")
+						return toolError(formatAmbiguousSpace(result.matches))
+					if (result.status === "not_found") return toolError("Space not found")
+					let space = await result.space.$jazz.ensureLoaded({
+						resolve: {
+							documents: { $each: { content: true, $onError: "catch" } },
+						},
+					})
+					return toolResult({
+						personal: [],
+						spaces: [
+							{
+								spaceId: space.$jazz.id,
+								name: space.name,
+								documents: space.documents.flatMap(document =>
+									document?.$isLoaded && !document.deletedAt
+										? [documentSummary(document, space.$jazz.id)]
+										: [],
+								),
+							},
+						],
+					})
+				}
 				let loaded = await account.$jazz.ensureLoaded({
 					resolve: {
 						root: {
@@ -151,26 +211,14 @@ function createAlkalyeServer(credential: string | undefined) {
 					space?.$isLoaded ? [space] : [],
 				)
 				let sharedSpaceIds = new Set(available.map(space => space.$jazz.id))
-				let selected = available
-				if (isPersonalSpaceRef(ref)) selected = []
-				else if (ref !== undefined) {
-					let result = resolveSpaceByRef(available, ref)
-					if (result.status === "ambiguous")
-						return toolError(formatAmbiguousSpace(result.matches))
-					if (result.status === "not_found") return toolError("Space not found")
-					selected = [result.space]
-				}
-				let personal =
-					ref === undefined || isPersonalSpaceRef(ref)
-						? loaded.root.documents.flatMap(document =>
-								document?.$isLoaded &&
-								!document.deletedAt &&
-								(!document.spaceId || !sharedSpaceIds.has(document.spaceId))
-									? [documentSummary(document, undefined)]
-									: [],
-							)
-						: []
-				let spaces = selected.map(space => ({
+				let personal = loaded.root.documents.flatMap(document =>
+					document?.$isLoaded &&
+					!document.deletedAt &&
+					(!document.spaceId || !sharedSpaceIds.has(document.spaceId))
+						? [documentSummary(document, undefined)]
+						: [],
+				)
+				let spaces = available.map(space => ({
 					spaceId: space.$jazz.id,
 					name: space.name,
 					documents: space.documents.flatMap(document =>
@@ -311,7 +359,7 @@ function createAlkalyeServer(credential: string | undefined) {
 					resolve: {
 						root: {
 							spaces: {
-								$each: { documents: true, $onError: "catch" },
+								$each: { $onError: "catch" },
 							},
 						},
 					},
