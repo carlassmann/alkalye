@@ -10,6 +10,8 @@ export {
 	linkOption,
 	inviteGroupIdOption,
 	scopeOption,
+	pathOption,
+	tagOption,
 	deletedOption,
 	offlineOption,
 	localOption,
@@ -102,6 +104,12 @@ let inviteGroupIdOption = Options.text("invite-group-id").pipe(
 )
 let scopeOption = Options.optional(Options.text("scope")).pipe(
 	Options.withDescription("Document scope: personal, all, or space:<id>."),
+)
+let pathOption = Options.optional(Options.text("path")).pipe(
+	Options.withDescription("Include this folder and its subfolders."),
+)
+let tagOption = Options.optional(Options.text("tag")).pipe(
+	Options.withDescription("Match a tag regardless of case."),
 )
 let deletedOption = Options.boolean("deleted").pipe(
 	Options.withDescription("Include deleted documents instead of active ones."),

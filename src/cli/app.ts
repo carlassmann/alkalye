@@ -66,6 +66,8 @@ import {
 	passphraseStdinOption,
 	roleOption,
 	scopeOption,
+	pathOption,
+	tagOption,
 	spaceIdArg,
 	spaceRoleOption,
 	staleOkOption,
@@ -88,6 +90,7 @@ import {
 	createSpaceScopedDoc,
 	findDocument,
 	findSpace,
+	resolveSpaceName,
 	getOptionString,
 	inspectInvite,
 	listDocs,
@@ -297,6 +300,8 @@ let docList = Command.make(
 		...globalOptions,
 		scope: scopeOption,
 		deleted: deletedOption,
+		path: pathOption,
+		tag: tagOption,
 	},
 	args =>
 		runCommand("doc.list", args, async config => {
@@ -307,6 +312,7 @@ let docList = Command.make(
 				getOptionString(args.scope),
 				args.deleted,
 				config.timeoutMs,
+				{ path: getOptionString(args.path), tag: getOptionString(args.tag) },
 			)
 			await jazz.done()
 			return docs
@@ -330,16 +336,10 @@ let docGet = Command.make(
 				timeoutMs: config.timeoutMs,
 			})
 			let owner = await getDocumentOwner(doc)
+			let spaceName = await resolveSpaceName(jazz.account, doc.spaceId)
+			let summary = summarizeDoc(doc, doc.spaceId, spaceName)
 			await jazz.done()
-			return {
-				docId: doc.$jazz.id,
-				title: getDocumentTitle(doc),
-				spaceId: doc.spaceId ?? null,
-				createdAt: doc.createdAt.toISOString(),
-				updatedAt: doc.updatedAt.toISOString(),
-				deletedAt: doc.deletedAt?.toISOString() ?? null,
-				owner,
-			}
+			return { ...summary, title: getDocumentTitle(doc), owner }
 		}),
 )
 
@@ -395,6 +395,7 @@ let docCreate = Command.make(
 			return summarizeDoc(
 				doc,
 				scope.kind === "space" ? scope.spaceId : undefined,
+				scope.kind === "space" ? findSpace(account, scope.spaceId).name : null,
 			)
 		}),
 )
@@ -422,18 +423,19 @@ let docUpdate = Command.make(
 				args.docId,
 				config.timeoutMs,
 			)
+			let spaceName = await resolveSpaceName(jazz.account, doc.spaceId)
 			if (!canEdit(doc))
 				throw new PermissionError({ message: "Document is read-only" })
 			if (doc.content.toString() === content) {
 				await jazz.done()
-				return summarizeDoc(doc)
+				return summarizeDoc(doc, doc.spaceId, spaceName)
 			}
 			await replaceCliDocumentContent(doc, content)
 			doc.$jazz.set("updatedAt", new Date())
 			syncDocumentMetadata(doc)
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return summarizeDoc(doc)
+			return summarizeDoc(doc, doc.spaceId, spaceName)
 		}),
 )
 
@@ -452,19 +454,20 @@ let docRename = Command.make(
 				args.docId,
 				config.timeoutMs,
 			)
+			let spaceName = await resolveSpaceName(jazz.account, doc.spaceId)
 			if (!canEdit(doc))
 				throw new PermissionError({ message: "Document is read-only" })
 			let nextContent = setDocumentTitle(doc.content.toString(), args.title)
 			if (doc.content.toString() === nextContent) {
 				await jazz.done()
-				return summarizeDoc(doc)
+				return summarizeDoc(doc, doc.spaceId, spaceName)
 			}
 			await replaceCliDocumentContent(doc, nextContent)
 			doc.$jazz.set("updatedAt", new Date())
 			syncDocumentMetadata(doc)
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return summarizeDoc(doc)
+			return summarizeDoc(doc, doc.spaceId, spaceName)
 		}),
 )
 
@@ -500,6 +503,9 @@ let docMove = Command.make(
 			return summarizeDoc(
 				located.doc,
 				nextScope.kind === "space" ? nextScope.spaceId : undefined,
+				nextScope.kind === "space"
+					? findSpace(account, nextScope.spaceId).name
+					: null,
 			)
 		}),
 )
@@ -520,7 +526,11 @@ let docDelete = Command.make(
 				throw new PermissionError({ message: result.error })
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return summarizeDoc(located.doc, located.space?.$jazz.id)
+			return summarizeDoc(
+				located.doc,
+				located.space?.$jazz.id,
+				located.space?.name,
+			)
 		}),
 )
 
@@ -545,7 +555,11 @@ let docRestore = Command.make(
 			}
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return summarizeDoc(located.doc, located.space?.$jazz.id)
+			return summarizeDoc(
+				located.doc,
+				located.space?.$jazz.id,
+				located.space?.name,
+			)
 		}),
 )
 

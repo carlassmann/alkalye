@@ -106,6 +106,10 @@ Assign a theme by editing the target document's `theme` frontmatter through `doc
 
 Documents are markdown with a title derived from the first heading or frontmatter.
 
+Document summaries and `doc get` include `path` (folder or `null`), `tags` (string array), `pinned` (boolean), and `spaceName` (`null` for personal or unavailable spaces). To file a document in a folder, set `path: work/notes` in its Markdown frontmatter. Remove that field to return it to the root. Preserve the rest of the document when updating it.
+
+`doc list --path work` matches `work` and its subfolders, including `work/notes`. Leading and trailing slashes are ignored. Combine it with `--tag draft` to require the whole tag regardless of case.
+
 ```bash
 # Create from stdin (preferred for multiline)
 printf "# Meeting Notes\n\nAction items here." | alkalye doc create --stdin
@@ -127,6 +131,9 @@ alkalye doc list --scope all
 
 # List docs in a specific space
 alkalye doc list --scope space:<space-id>
+
+# Find drafts in work and its subfolders across all spaces and personal docs
+alkalye doc list --scope all --path work --tag draft
 
 # List deleted docs
 alkalye doc list --deleted

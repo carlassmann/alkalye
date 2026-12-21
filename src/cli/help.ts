@@ -347,21 +347,26 @@ let leaves: Record<string, LeafDef> = {
 	},
 	// doc
 	"doc list": {
-		summary: "List documents.",
+		summary:
+			"List documents with path, tags, pinned, and spaceName. Set the folder in Markdown frontmatter with 'path: work/notes'.",
 		usage: "alkalye doc list [options]",
 		options: [
 			"--scope <scope>   personal (default), all, or space:<id>",
+			"--path <prefix>   Include the folder and its subfolders",
+			"--tag <tag>       Match a whole tag regardless of case",
 			"--deleted         Show deleted documents instead of active",
 		],
 		examples: [
 			"alkalye doc list",
 			"alkalye doc list --scope all",
 			"alkalye doc list --scope space:co_xyz --json",
+			"alkalye doc list --path work --tag draft",
 			"alkalye doc list --deleted",
 		],
 	},
 	"doc get": {
-		summary: "Show document metadata.",
+		summary:
+			"Show document metadata including path, tags, pinned, and spaceName.",
 		usage: "alkalye doc get <doc-id>",
 		options: [
 			"--offline      Use cached local data without remote freshness checks",

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest"
-import { co } from "jazz-tools"
+import type { InstanceOfSchema } from "jazz-tools"
 import { createJazzTestAccount, setupJazzTestSync } from "jazz-tools/testing"
 import { createPersonalDocument } from "@/app/features/documents"
 import {
@@ -11,15 +11,18 @@ import {
 	getContentAtEdit,
 	getEditHistory,
 } from "@/app/features/time-machine/lib/time-machine"
-import { Document, UserAccount } from "@/schema"
+import { createSpace, Document, UserAccount } from "@/schema"
 import {
 	compactCliDocument,
+	createSpaceScopedDoc,
+	listDocs,
+	resolveSpaceName,
 	replaceCliDocumentContent,
 	summarizeDoc,
 } from "@/cli/runtime"
 
 describe("CLI document loading", () => {
-	let account: co.loaded<typeof UserAccount>
+	let account: InstanceOfSchema<typeof UserAccount>
 
 	beforeEach(async () => {
 		await setupJazzTestSync()
@@ -30,9 +33,74 @@ describe("CLI document loading", () => {
 	})
 
 	test("summarizes documents from metadata", async () => {
-		let doc = await createPersonalDocument(account, "# Fast title\n\nBody")
+		let doc = await createPersonalDocument(
+			account,
+			"---\npath: /work/notes/\ntags: Draft, Team\npinned: true\n---\n# Fast title",
+		)
+		expect(summarizeDoc(doc)).toMatchObject({
+			title: "Fast title",
+			path: "work/notes",
+			tags: ["Draft", "Team"],
+			pinned: true,
+			spaceName: null,
+		})
+		let cached = {
+			$jazz: doc.$jazz,
+			createdAt: doc.createdAt,
+			updatedAt: doc.updatedAt,
+			title: doc.title,
+		}
+		expect(summarizeDoc(cached)).toMatchObject({
+			path: null,
+			tags: [],
+			pinned: false,
+		})
+		expect(
+			summarizeDoc({ ...cached, path: "work", tags: ["Draft"], pinned: true }),
+		).toMatchObject({ path: "work", tags: ["Draft"], pinned: true })
+	})
 
-		expect(summarizeDoc(doc).title).toBe("Fast title")
+	test("filters folders by segment and matches whole tags across scopes", async () => {
+		let root = await account.$jazz.ensureLoaded({
+			resolve: { root: { spaces: true } },
+		})
+		let space = createSpace("Team", root.root)
+		let loaded = await account.$jazz.ensureLoaded({
+			resolve: {
+				profile: true,
+				root: {
+					documents: true,
+					inactiveDocuments: true,
+					spaces: { $each: { $onError: "catch", documents: true } },
+				},
+			},
+		})
+		let exact = await createPersonalDocument(
+			account,
+			"---\npath: work\ntags: Drafting\n---\n# Exact",
+		)
+		await createPersonalDocument(
+			account,
+			"---\npath: workshop\ntags: Draft\n---\n# Other",
+		)
+		let nested = await createSpaceScopedDoc(
+			loaded,
+			space.$jazz.id,
+			"---\npath: work/notes\ntags: Team, Draft\n---\n# Nested",
+		)
+		let docs = await listDocs(loaded, "all", false, 1000, { path: "/work/" })
+		expect(docs.map(doc => doc.docId).sort()).toEqual(
+			[exact.$jazz.id, nested.$jazz.id].sort(),
+		)
+		let drafts = await listDocs(loaded, "all", false, 1000, {
+			path: "work",
+			tag: "dRaFt",
+		})
+		expect(drafts).toMatchObject([
+			{ docId: nested.$jazz.id, spaceName: "Team", path: "work/notes" },
+		])
+		expect(await resolveSpaceName(account, space.$jazz.id)).toBe("Team")
+		expect(await resolveSpaceName(account, "missing")).toBeNull()
 	})
 
 	test("compacts content written through the CLI", async () => {

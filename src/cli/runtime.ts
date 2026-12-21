@@ -4,13 +4,17 @@ import process from "node:process"
 import { Effect } from "effect"
 import * as Option from "effect/Option"
 import { co } from "jazz-tools"
-import { createPersonalDocument } from "@/app/features/documents"
-import { getDocumentTitle } from "@/app/features/documents"
+import {
+	createPersonalDocument,
+	extractDocumentMetadata,
+	getDocumentTitle,
+} from "@/app/features/documents"
 import { compactDocumentContent } from "@/app/features/documents/lib/document-generations"
 import { replaceDocumentContent } from "@/app/features/documents"
 import { moveDocumentToSpace } from "@/app/features/documents"
 import { parseInviteLink } from "@/app/features/sharing"
 import { parseSpaceInviteLink } from "@/app/features/spaces"
+import { tryCatch } from "@/app/lib/try-catch"
 import { resolveCliConfig } from "@/cli/config"
 import type { CliConfig } from "@/cli/config"
 import {
@@ -41,6 +45,7 @@ export {
 	loadDocumentForMutation,
 	loadDocumentMetadata,
 	findSpace,
+	resolveSpaceName,
 	createSpaceScopedDoc,
 	summarizeDoc,
 	syncMutation,
@@ -145,24 +150,25 @@ async function listDocs(
 	scopeValue: string | undefined,
 	deleted: boolean,
 	timeoutMs: number = 10_000,
+	filters: { path?: string; tag?: string } = {},
 ) {
 	let scope = parseScope(scopeValue)
+	let prefix = filters.path?.trim().replace(/^\/+|\/+$/g, "")
+	let tag = filters.tag?.toLowerCase()
 	let entries = await Promise.all(
-		collectDocsForScope(account, scope, deleted).map(async entry => ({
-			doc: await loadDocumentSummary(entry.doc.$jazz.id, timeoutMs),
-			spaceId: entry.spaceId,
-		})),
+		collectDocsForScope(account, scope, deleted).map(async entry => {
+			let doc = await loadDocumentSummary(entry.doc.$jazz.id, timeoutMs)
+			if (!doc || Boolean(doc.deletedAt) !== deleted) return null
+			return summarizeDoc(doc, entry.spaceId, entry.spaceName)
+		}),
 	)
-	let loadedEntries = entries
-		.flatMap(entry =>
-			entry.doc ? [{ doc: entry.doc, spaceId: entry.spaceId }] : [],
-		)
-		.filter(entry =>
-			deleted ? Boolean(entry.doc.deletedAt) : !entry.doc.deletedAt,
-		)
-	let summaries = loadedEntries.map(entry =>
-		summarizeDoc(entry.doc, entry.spaceId),
-	)
+	let summaries = entries
+		.filter(doc => doc !== null)
+		.filter(doc => {
+			if (prefix && doc.path !== prefix && !doc.path?.startsWith(prefix + "/"))
+				return false
+			return !tag || doc.tags.some(value => value.toLowerCase() === tag)
+		})
 	return summaries.sort((left, right) =>
 		right.updatedAt.localeCompare(left.updatedAt),
 	)
@@ -270,6 +276,21 @@ async function loadDocumentForMutation(
 	return doc
 }
 
+async function resolveSpaceName(
+	account: JazzContext["account"],
+	spaceId?: string,
+) {
+	if (!spaceId) return null
+	let loaded = await tryCatch(
+		account.$jazz.ensureLoaded({
+			resolve: { root: { spaces: { $each: { $onError: "catch" } } } },
+		}),
+	)
+	if (!loaded.ok) return null
+	let space = loaded.value.root.spaces?.find(item => item?.$jazz.id === spaceId)
+	return space?.$isLoaded ? space.name : null
+}
+
 function findSpace(account: LoadedAccount, spaceId: string) {
 	let space = account.root.spaces?.find(item => item?.$jazz.id === spaceId)
 	if (!space?.$isLoaded) {
@@ -297,18 +318,30 @@ function summarizeDoc(
 	doc: {
 		$jazz: { id: string }
 		title?: string
-		content?: { toString(): string }
+		content?: { $isLoaded?: boolean; toString(): string }
+		path?: string
+		tags?: string[]
+		pinned?: boolean
 		createdAt: Date
 		updatedAt: Date
 		deletedAt?: Date
 		spaceId?: string
 	},
 	spaceId?: string | null,
+	spaceName: string | null = null,
 ) {
+	let metadata =
+		doc.content && doc.content.$isLoaded !== false
+			? extractDocumentMetadata(doc.content.toString())
+			: doc
 	return {
 		docId: doc.$jazz.id,
 		title: doc.title ?? getDocumentTitle(doc),
 		spaceId: spaceId ?? doc.spaceId ?? null,
+		spaceName,
+		path: metadata.path ?? null,
+		tags: metadata.tags ?? [],
+		pinned: metadata.pinned ?? false,
 		createdAt: doc.createdAt.toISOString(),
 		updatedAt: doc.updatedAt.toISOString(),
 		deletedAt: doc.deletedAt?.toISOString() ?? null,
@@ -434,21 +467,27 @@ function collectDocsForScope(
 ) {
 	if (scope.kind === "space") {
 		let space = findSpace(account, scope.spaceId)
-		return space.documents.map(doc => ({ doc, spaceId: space.$jazz.id }))
+		return space.documents.map(doc => ({
+			doc,
+			spaceId: space.$jazz.id,
+			spaceName: space.name,
+		}))
 	}
 	let personalDocuments = includeInactive
 		? [...account.root.documents, ...(account.root.inactiveDocuments ?? [])]
 		: account.root.documents
 	let personal = personalDocuments.map(doc => ({
 		doc,
-		spaceId: null as string | null,
+		spaceId: null,
+		spaceName: null,
 	}))
 	if (scope.kind === "personal") return personal
 	let spaceDocs = (account.root.spaces ?? []).flatMap(space =>
 		space?.$isLoaded
 			? space.documents.map(doc => ({
 					doc,
-					spaceId: space.$jazz.id as string | null,
+					spaceId: space.$jazz.id,
+					spaceName: space.name,
 				}))
 			: [],
 	)
