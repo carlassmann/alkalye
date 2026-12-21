@@ -184,6 +184,127 @@ describe("Alkalye MCP tool catalog", () => {
 		).toEqual({ results: [] })
 	})
 
+	it("prunes search_documents by space and cached metadata before loading content and falls back for stale docs", async () => {
+		let { client, account } = await connectedClient()
+		let tagged = await createPersonalDocument(
+			account,
+			"---\npath: Work/Notes\ntags: Draft\n---\n# Neptune",
+		)
+		let otherPersonal = await createPersonalDocument(
+			account,
+			"---\npath: Personal\ntags: Other\n---\n# Unrelated\n\nNeptune",
+		)
+		let legacy = await createPersonalDocument(
+			account,
+			"---\npath: Work/Legacy\ntags: Draft\n---\n# Legacy\n\nNeptune",
+		)
+		legacy.$jazz.set("metadataUpdatedAt", undefined)
+		legacy.$jazz.set("path", undefined)
+		legacy.$jazz.set("tags", undefined)
+		let loaded = await account.$jazz.ensureLoaded({
+			resolve: { root: { documents: true, spaces: true } },
+		})
+		let space = createSpace("Team", loaded.root)
+		let spaceDoc = await createPersonalDocument(
+			account,
+			"---\npath: Work/Team\ntags: Draft\n---\n# Team Note\n\nNeptune",
+		)
+		spaceDoc.$jazz.set("spaceId", space.$jazz.id)
+		let team = await space.$jazz.ensureLoaded({ resolve: { documents: true } })
+		team.documents.$jazz.push(spaceDoc)
+
+		let contentLoads: string[] = []
+		let proto = Object.getPrototypeOf(tagged.$jazz) as {
+			ensureLoaded: (this: { id: string }, options: unknown) => Promise<unknown>
+		}
+		let originalEnsureLoaded = proto.ensureLoaded
+		let protoSpy = vi.spyOn(proto, "ensureLoaded").mockImplementation(function (
+			this: { id: string },
+			options: unknown,
+		) {
+			if (
+				typeof options === "object" &&
+				options !== null &&
+				"resolve" in options &&
+				typeof options.resolve === "object" &&
+				options.resolve !== null &&
+				"content" in options.resolve
+			) {
+				contentLoads.push(this.id)
+			}
+			return originalEnsureLoaded.call(this, options)
+		})
+		let accountLoad = vi.spyOn(account.$jazz, "ensureLoaded")
+
+		try {
+			// Filter-only search: fresh docs skip content loading, legacy doc falls back.
+			let metadataOnly = await client.callTool({
+				name: "search_documents",
+				arguments: { tag: "draft", pathPrefix: "work" },
+			})
+			expect(metadataOnly.structuredContent).toMatchObject({
+				results: expect.arrayContaining([
+					expect.objectContaining({ documentId: tagged.$jazz.id }),
+					expect.objectContaining({ documentId: legacy.$jazz.id }),
+					expect.objectContaining({ documentId: spaceDoc.$jazz.id }),
+				]),
+			})
+			expect(contentLoads).toEqual([legacy.$jazz.id])
+
+			// Scoped full-text search by spaceId never resolves root.documents.
+			accountLoad.mockClear()
+			contentLoads.length = 0
+			let spaceScoped = await client.callTool({
+				name: "search_documents",
+				arguments: { spaceId: space.$jazz.id, query: "neptune" },
+			})
+			expect(accountLoad).toHaveBeenLastCalledWith({
+				resolve: {
+					root: {
+						spaces: { $each: { $onError: "catch" } },
+					},
+				},
+			})
+			expect(spaceScoped.structuredContent).toMatchObject({
+				results: [{ documentId: spaceDoc.$jazz.id }],
+			})
+			expect(new Set(contentLoads)).toEqual(
+				new Set([...team.documents.values()].map(doc => doc?.$jazz.id)),
+			)
+			expect(contentLoads).not.toContain(tagged.$jazz.id)
+			expect(contentLoads).not.toContain(otherPersonal.$jazz.id)
+			expect(contentLoads).not.toContain(legacy.$jazz.id)
+
+			// Personal search with tag filter skips spaces and non-matching personal docs.
+			accountLoad.mockClear()
+			contentLoads.length = 0
+			let personalTagged = await client.callTool({
+				name: "search_documents",
+				arguments: { spaceId: "personal", tag: "draft", query: "neptune" },
+			})
+			expect(accountLoad).toHaveBeenLastCalledWith({
+				resolve: {
+					root: {
+						documents: { $each: { $onError: "catch" } },
+						spaces: { $each: { $onError: "catch" } },
+					},
+				},
+			})
+			expect(personalTagged.structuredContent).toMatchObject({
+				results: expect.arrayContaining([
+					expect.objectContaining({ documentId: tagged.$jazz.id }),
+					expect.objectContaining({ documentId: legacy.$jazz.id }),
+				]),
+			})
+			expect(new Set(contentLoads)).toEqual(
+				new Set([tagged.$jazz.id, legacy.$jazz.id]),
+			)
+		} finally {
+			accountLoad.mockRestore()
+			protoSpy.mockRestore()
+		}
+	})
+
 	it("appends and patches only at the requested revision and refreshes metadata", async () => {
 		let { client, account } = await connectedClient()
 		let doc = await createPersonalDocument(

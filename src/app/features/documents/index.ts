@@ -12,8 +12,16 @@ export { createSpaceDocument } from "./lib/create-space-document"
 export { replaceDocumentContent } from "./lib/replace-document-content"
 
 // lib — document CRUD
-export { searchDocuments, searchableDocument } from "./lib/document-search"
-export type { DocumentSearchOptions } from "./lib/document-search"
+export {
+	searchDocuments,
+	searchableDocument,
+	searchableCachedDocument,
+	matchesDocumentFilters,
+} from "./lib/document-search"
+export type {
+	DocumentSearchOptions,
+	SearchDocument,
+} from "./lib/document-search"
 export {
 	appendDocumentContent,
 	patchDocumentContent,
@@ -110,6 +118,7 @@ export {
 	syncDocumentMetadata,
 	extractDocumentMetadata,
 	createDocumentMetadata,
+	needsMetadataBackfill,
 } from "./lib/metadata"
 export { SidebarFileMenu } from "./widgets/sidebar-file-menu"
 export { SidebarViewLinks } from "./widgets/sidebar-view-links"

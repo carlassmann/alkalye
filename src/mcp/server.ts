@@ -1,11 +1,17 @@
 import { createHash } from "node:crypto"
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server"
 import { z } from "zod"
+import type { co } from "jazz-tools"
 import {
 	type DocumentEdit,
+	type DocumentSearchOptions,
+	type SearchDocument,
 	appendDocumentContent,
+	matchesDocumentFilters,
+	needsMetadataBackfill,
 	patchDocumentContent,
 	searchDocuments,
+	searchableCachedDocument,
 	searchableDocument,
 	syncDocumentMetadata,
 	createPersonalDocument,
@@ -13,7 +19,7 @@ import {
 	getDocumentTitle,
 	replaceDocumentContent,
 } from "@/app/features/documents"
-import { createSpaceDocument, Space } from "@/schema"
+import { createSpaceDocument, Document, Space } from "@/schema"
 import {
 	addCommentReply,
 	createCommentThreadFromQuote,
@@ -153,16 +159,13 @@ function createAlkalyeServer(credential: string | undefined) {
 					!options.tag?.trim()
 				)
 					return toolError("Provide query, spaceId, pathPrefix or tag.")
-				let { personal, spaces } = await documentCatalog(
-					account,
-					searchableDocument,
-				)
-				let docs = [...personal, ...spaces.flatMap(space => space.documents)]
+				let searchOptions: DocumentSearchOptions = {
+					...options,
+					spaceId: spaceId === "personal" ? null : spaceId,
+				}
+				let docs = await loadSearchDocuments(account, searchOptions)
 				return toolResult({
-					results: searchDocuments(docs, {
-						...options,
-						spaceId: spaceId === "personal" ? null : spaceId,
-					}),
+					results: searchDocuments(docs, searchOptions),
 				})
 			}),
 	)
@@ -641,6 +644,140 @@ async function documentCatalog<T>(
 			: [],
 	)
 	return { personal, spaces }
+}
+
+async function loadSearchDocuments(
+	account: Awaited<ReturnType<typeof openUserAccount>>["account"],
+	options: DocumentSearchOptions,
+): Promise<SearchDocument[]> {
+	let candidates: Array<{
+		doc: co.loaded<typeof Document>
+		spaceId?: string
+		spaceName?: string
+	}> = []
+
+	if (options.spaceId === null) {
+		let loaded = await account.$jazz.ensureLoaded({
+			resolve: {
+				root: {
+					documents: { $each: { $onError: "catch" } },
+					spaces: { $each: { $onError: "catch" } },
+				},
+			},
+		})
+		let sharedSpaceIds = new Set(
+			(loaded.root.spaces ?? []).flatMap(space =>
+				space?.$isLoaded ? [space.$jazz.id] : [],
+			),
+		)
+		for (let doc of loaded.root.documents) {
+			if (
+				doc?.$isLoaded &&
+				!doc.deletedAt &&
+				(!doc.spaceId || !sharedSpaceIds.has(doc.spaceId))
+			) {
+				candidates.push({ doc })
+			}
+		}
+	} else if (options.spaceId !== undefined) {
+		let loaded = await account.$jazz.ensureLoaded({
+			resolve: {
+				root: {
+					spaces: { $each: { $onError: "catch" } },
+				},
+			},
+		})
+		let match = (loaded.root.spaces ?? []).find(
+			space => space?.$isLoaded && space.$jazz.id === options.spaceId,
+		)
+		if (!match?.$isLoaded) return []
+		let space = await match.$jazz.ensureLoaded({
+			resolve: { documents: { $each: { $onError: "catch" } } },
+		})
+		for (let doc of space.documents) {
+			if (doc?.$isLoaded && !doc.deletedAt) {
+				candidates.push({
+					doc,
+					spaceId: space.$jazz.id,
+					spaceName: space.name,
+				})
+			}
+		}
+	} else {
+		let loaded = await account.$jazz.ensureLoaded({
+			resolve: {
+				root: {
+					documents: { $each: { $onError: "catch" } },
+					spaces: {
+						$each: {
+							documents: { $each: { $onError: "catch" } },
+							$onError: "catch",
+						},
+					},
+				},
+			},
+		})
+		let availableSpaces = (loaded.root.spaces ?? []).flatMap(space =>
+			space?.$isLoaded ? [space] : [],
+		)
+		let sharedSpaceIds = new Set(availableSpaces.map(space => space.$jazz.id))
+		for (let doc of loaded.root.documents) {
+			if (
+				doc?.$isLoaded &&
+				!doc.deletedAt &&
+				(!doc.spaceId || !sharedSpaceIds.has(doc.spaceId))
+			) {
+				candidates.push({ doc })
+			}
+		}
+		for (let space of availableSpaces) {
+			for (let doc of space.documents) {
+				if (doc?.$isLoaded && !doc.deletedAt) {
+					candidates.push({
+						doc,
+						spaceId: space.$jazz.id,
+						spaceName: space.name,
+					})
+				}
+			}
+		}
+	}
+
+	let hasQuery = Boolean(options.query?.trim())
+	let ready: SearchDocument[] = []
+	let needsContent: typeof candidates = []
+	for (let entry of candidates) {
+		if (!needsMetadataBackfill(entry.doc)) {
+			let cached = searchableCachedDocument(
+				entry.doc,
+				entry.spaceId,
+				entry.spaceName,
+			)
+			if (!matchesDocumentFilters(cached, options)) continue
+			if (!hasQuery) {
+				ready.push(cached)
+				continue
+			}
+		}
+		needsContent.push(entry)
+	}
+
+	let loadedDocs = await Promise.all(
+		needsContent.map(async entry => {
+			try {
+				let loaded = await entry.doc.$jazz.ensureLoaded({
+					resolve: { content: true },
+				})
+				return loaded.$isLoaded
+					? [searchableDocument(loaded, entry.spaceId, entry.spaceName)]
+					: []
+			} catch {
+				return []
+			}
+		}),
+	)
+
+	return [...ready, ...loadedDocs.flat()]
 }
 
 function editDocument(
