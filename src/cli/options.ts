@@ -3,6 +3,9 @@ import type * as Option from "effect/Option"
 
 export {
 	globalOptions,
+	searchOptions,
+	patchOptions,
+	headingOption,
 	nameOption,
 	titleOption,
 	roleOption,
@@ -151,3 +154,19 @@ let commentIdArg = Args.text({ name: "comment-id" }).pipe(
 let spaceIdArg = Args.text({ name: "space-id" }).pipe(
 	Args.withDescription("Space ID."),
 )
+
+let searchOptions = {
+	query: Args.optional(Args.text({ name: "query" })),
+	scope: scopeOption,
+	path: Options.optional(Options.text("path")),
+	tag: Options.optional(Options.text("tag")),
+	limit: Options.optional(Options.integer("limit")),
+}
+let headingOption = Options.optional(Options.text("heading"))
+let patchOptions = {
+	oldText: Options.optional(Options.text("old")),
+	oldFile: Options.optional(Options.file("old-file")),
+	newText: Options.optional(Options.text("new")),
+	newFile: Options.optional(Options.file("new-file")),
+	replaceAll: Options.boolean("replace-all"),
+}

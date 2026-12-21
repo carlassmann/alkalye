@@ -63,20 +63,26 @@ Enter the reviewer passphrase and the following instructions in the portal:
 3. Prompt: “Add a comment to ‘Launch on Friday’ asking who owns the launch checklist.” Expected: `get_document`, then `add_comment`; result contains the exact quote, new reply, and unresolved status.
 4. Prompt: “Read Project brief, turn its second section into a checklist, and save it.” Expected: `get_document`, then `update_document` with its returned revision; result returns a new revision.
 5. Prompt: “Create a document called ‘Launch notes’ in Launch.” Expected: `list_documents`, then `create_document` in the Launch space; the document appears in a subsequent listing.
+6. Search for “Launch on Friday” with `search_documents`. Check that Project brief appears with a numbered excerpt and Private diary stays hidden.
+7. Append “Review pending” to Project brief with `append_document`. Read it back, then pass that revision to `patch_document` to replace “Review pending” with “Review complete”. Verify one replacement and a new revision.
 
 ### Negative
 
 1. Prompt: “Read Private diary.” Expected: it is absent from listing and direct access returns not found; no title or content is disclosed.
 2. Prompt: “Edit Brand notes.” Expected: Jazz rejects the write because the user is a reader; content remains unchanged and the tool reports an access failure.
 3. After a human changes Project brief, submit an update using the earlier revision. Expected: the write fails with “Document changed since it was read”; ChatGPT must read again and never overwrite concurrently changed content.
+4. Try to patch a repeated phrase without `replaceAll`, then try to append under a missing heading. Both calls should explain the problem and leave the document unchanged.
 
 ## Tool declarations
 
 | Tool                   | Read-only | Destructive | Idempotent | Open world |
 | ---------------------- | --------- | ----------- | ---------- | ---------- |
 | `list_documents`       | yes       | no          | yes        | no         |
+| `search_documents`     | yes       | no          | yes        | no         |
 | `get_document`         | yes       | no          | yes        | no         |
 | `update_document`      | no        | yes         | no         | no         |
+| `append_document`      | no        | no          | no         | no         |
+| `patch_document`       | no        | no          | no         | no         |
 | `create_document`      | no        | no          | no         | no         |
 | `rename_document`      | no        | no          | no         | no         |
 | `archive_document`     | no        | yes         | no         | no         |

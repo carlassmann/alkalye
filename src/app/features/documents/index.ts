@@ -13,6 +13,22 @@ export { replaceDocumentContent } from "./lib/replace-document-content"
 
 // lib — document CRUD
 export {
+	searchDocuments,
+	searchableDocument,
+	searchableCachedDocument,
+	matchesDocumentFilters,
+} from "./lib/document-search"
+export type {
+	DocumentSearchOptions,
+	SearchDocument,
+} from "./lib/document-search"
+export {
+	appendDocumentContent,
+	patchDocumentContent,
+} from "./lib/document-patch"
+export type { DocumentEdit } from "./lib/document-patch"
+
+export {
 	createPersonalDocument,
 	deletePersonalDocument,
 	restorePersonalDocument,
@@ -102,6 +118,7 @@ export {
 	syncDocumentMetadata,
 	extractDocumentMetadata,
 	createDocumentMetadata,
+	needsMetadataBackfill,
 } from "./lib/metadata"
 export { SidebarFileMenu } from "./widgets/sidebar-file-menu"
 export { SidebarViewLinks } from "./widgets/sidebar-view-links"

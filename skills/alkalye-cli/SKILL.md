@@ -131,12 +131,29 @@ alkalye doc list --scope space:<space-id>
 # List deleted docs
 alkalye doc list --deleted
 
+# Search all active documents by default. Every term must match.
+alkalye doc search "launch checklist" --limit 5 --json
+alkalye doc search --path Work/ --tag draft --scope personal
+alkalye doc search "deadline" --scope space:<space-id>
+
 # Read raw content (pipe-friendly)
 alkalye doc content <doc-id>
 alkalye doc content <doc-id> | head -20
 
 # Show metadata
 alkalye doc get <doc-id>
+
+# Append at the end or under a unique Markdown heading, including its subsections
+alkalye doc append <doc-id> --content "Reviewed"
+alkalye doc append <doc-id> --heading "Next steps" --content-file tasks.md
+alkalye doc append <doc-id> --stdin < notes.md
+
+# Patch one exact match. Include more context if the text repeats.
+alkalye doc patch <doc-id> --old "Due Friday" --new "Due Monday"
+alkalye doc patch <doc-id> --old-file before.md --new-file after.md
+
+# Use --replace-all only when every match should change
+alkalye doc patch <doc-id> --old "TODO" --new "DONE" --replace-all
 
 # Update content
 cat updated.md | alkalye doc update <doc-id> --stdin
@@ -333,7 +350,7 @@ This avoids constructing complex content inline and lets you use whatever editin
 
 ## Tips
 
-- `--sync` is available on `doc create`, `doc update`, and `invite accept`. Use it when you need to guarantee the remote peer has the data before proceeding.
+- `--sync` is available on `doc create`, `doc update`, `doc append`, `doc patch`, and `invite accept`. Use it when you need to guarantee the remote peer has the data before proceeding.
 - Use `--json` in scripts — parse with `jq` or your language's JSON parser.
 - Use `--quiet` for conditional checks: `alkalye auth whoami --quiet || alkalye auth signup --name Bot`.
 - Invite links require a base URL. Set `ALKALYE_BASE_URL` for local development.

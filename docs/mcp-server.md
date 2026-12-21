@@ -31,9 +31,12 @@ OAuth uses PKCE S256 and binds client ID, redirect URI, resource, and scope. Cli
 ## Tool surface
 
 - `list_documents`
+- `search_documents` searches active documents across personal and shared spaces. Supply at least one of `query`, `spaceId` (use `personal` for personal documents), `pathPrefix`, or `tag`. Every whitespace-separated term must match, ignoring case. Title matches rank above tags and paths, then body text. Newer documents win ties. Results include up to three matching lines with one-based line numbers. The default `limit` is 20, with a range of 1 to 100.
 - `get_document`
 - `create_document` personally or in a writable space
 - `update_document` with mandatory revision precondition
+- `append_document` adds `text` at the end of a document or at the end of a section. Supply the unique `heading` text without the Markdown hashes. Matching ignores case and includes subsections. Pass `expectedRevision` to guard against concurrent edits.
+- `patch_document` requires the `expectedRevision` from `get_document`. It replaces one exact occurrence of `oldText` with `newText`. Use an empty replacement to delete text. Set `replaceAll` only when every occurrence should change. Missing or ambiguous matches leave the document unchanged. The result includes the replacement count and new revision.
 - `rename_document` with mandatory revision precondition
 - `archive_document`
 - `list_comments`

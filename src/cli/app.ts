@@ -2,6 +2,9 @@ import { Command, Options } from "@effect/cli"
 import { version as packageVersion } from "@/cli/version"
 import { descriptions } from "@/cli/help"
 import {
+	type DocumentEdit,
+	appendDocumentContent,
+	patchDocumentContent,
 	createPersonalDocument,
 	deletePersonalDocument,
 	permanentlyDeletePersonalDocument,
@@ -49,13 +52,17 @@ import { docAssetCommand } from "@/cli/assets"
 import { docCommentCommand } from "@/cli/doc-comments"
 import { docExportCommand } from "@/cli/export"
 import { themeCommand } from "@/cli/themes"
-import { CliUsageError, PermissionError } from "@/cli/errors"
+import type { CliConfig } from "@/cli/config"
+import { CliUsageError, PermissionError, ValidationError } from "@/cli/errors"
 import {
 	contentFileOption,
 	contentOption,
 	deletedOption,
 	docIdArg,
 	globalOptions,
+	searchOptions,
+	patchOptions,
+	headingOption,
 	inviteGroupIdOption,
 	linkOption,
 	localOption,
@@ -91,6 +98,9 @@ import {
 	getOptionString,
 	inspectInvite,
 	listDocs,
+	searchDocs,
+	readPatchInput,
+	getOptionNumber,
 	loadAccount,
 	loadDocumentContent,
 	loadDocumentForMutation,
@@ -313,6 +323,31 @@ let docList = Command.make(
 		}),
 )
 
+let docSearch = Command.make(
+	"search",
+	{ ...globalOptions, ...searchOptions },
+	args =>
+		runCommand("doc.search", args, async config => {
+			let query = getOptionString(args.query)
+			let pathPrefix = getOptionString(args.path)
+			let tag = getOptionString(args.tag)
+			if (!query?.trim() && !pathPrefix?.trim() && !tag?.trim())
+				throw new CliUsageError({ message: "Provide a query, --path or --tag" })
+			let jazz = await createAuthenticatedJazz(config)
+			try {
+				let account = await loadAccount(jazz, config.timeoutMs)
+				return await searchDocs(
+					account,
+					getOptionString(args.scope),
+					{ query, pathPrefix, tag, limit: getOptionNumber(args.limit) },
+					config.timeoutMs,
+				)
+			} finally {
+				await jazz.done()
+			}
+		}),
+)
+
 let docGet = Command.make(
 	"get",
 	{
@@ -416,26 +451,86 @@ let docUpdate = Command.make(
 				args.contentFile,
 				args.stdin,
 			)
-			let jazz = await createAuthenticatedJazz(config)
-			let doc = await loadDocumentForMutation(
-				jazz,
-				args.docId,
-				config.timeoutMs,
+			return editCliDocument(config, args.docId, () => ({ ok: true, content }))
+		}),
+)
+
+let docAppend = Command.make(
+	"append",
+	{
+		...globalOptions,
+		docId: docIdArg,
+		content: contentOption,
+		contentFile: contentFileOption,
+		stdin: stdinOption,
+		heading: headingOption,
+		sync: syncOption,
+	},
+	args =>
+		runCommand("doc.append", args, async config => {
+			let text = await readRequiredContentInput(
+				args.content,
+				args.contentFile,
+				args.stdin,
 			)
-			if (!canEdit(doc))
-				throw new PermissionError({ message: "Document is read-only" })
-			if (doc.content.toString() === content) {
-				await jazz.done()
-				return summarizeDoc(doc)
-			}
-			await replaceCliDocumentContent(doc, content)
+			if (!text)
+				throw new CliUsageError({ message: "Append text must not be empty" })
+			return editCliDocument(config, args.docId, current =>
+				appendDocumentContent(current, text, {
+					heading: getOptionString(args.heading),
+				}),
+			)
+		}),
+)
+
+let docPatch = Command.make(
+	"patch",
+	{
+		...globalOptions,
+		docId: docIdArg,
+		...patchOptions,
+		sync: syncOption,
+	},
+	args =>
+		runCommand("doc.patch", args, async config => {
+			let oldText = await readPatchInput("old", args.oldText, args.oldFile)
+			let newText = await readPatchInput("new", args.newText, args.newFile)
+			return editCliDocument(config, args.docId, current =>
+				patchDocumentContent(current, {
+					oldText,
+					newText,
+					replaceAll: args.replaceAll,
+				}),
+			)
+		}),
+)
+
+async function editCliDocument(
+	config: CliConfig,
+	docId: string,
+	edit: DocumentEdit,
+) {
+	let jazz = await createAuthenticatedJazz(config)
+	try {
+		let doc = await loadDocumentForMutation(jazz, docId, config.timeoutMs)
+		if (!canEdit(doc))
+			throw new PermissionError({ message: "Document is read-only" })
+		let current = doc.content.toString()
+		let result = edit(current)
+		if (!result.ok) throw new ValidationError({ message: result.error })
+		if (current !== result.content) {
+			await replaceCliDocumentContent(doc, result.content)
 			doc.$jazz.set("updatedAt", new Date())
 			syncDocumentMetadata(doc)
 			await syncMutation(jazz, config.timeoutMs)
-			await jazz.done()
-			return summarizeDoc(doc)
-		}),
-)
+		}
+		return result.replacements !== undefined
+			? { ...summarizeDoc(doc), replacements: result.replacements }
+			: summarizeDoc(doc)
+	} finally {
+		await jazz.done()
+	}
+}
 
 let docRename = Command.make(
 	"rename",
@@ -770,6 +865,9 @@ let docCommand = Command.make("doc").pipe(
 	Command.withDescription(descriptions.doc),
 	Command.withSubcommands([
 		docList,
+		docSearch,
+		docAppend,
+		docPatch,
 		docGet,
 		docContent,
 		docCreate,
