@@ -39,6 +39,7 @@ describe("help", () => {
 		expect(result.stdout).toMatch(/--content/)
 		expect(result.stdout).toMatch(/--stdin/)
 		expect(result.stdout).toMatch(/--scope/)
+		expect(result.stdout).toMatch(/--space/)
 		expect(result.stdout).not.toMatch(/\[0;1m/) // no ANSI from Effect
 	})
 
@@ -66,6 +67,13 @@ describe("help", () => {
 		expect(result.stdout).toMatch(/--quote/)
 		expect(result.stdout).toMatch(/--from/)
 		expect(result.stdout).toMatch(/--to/)
+	})
+
+	test("prints space tree help", async () => {
+		let result = await runCli(["space", "tree", "--help"])
+		expect(result.exitCode).toBe(0)
+		expect(result.stdout).toContain("alkalye space tree [space]")
+		expect(result.stdout).toContain("folder")
 	})
 
 	test("prints leaf command help for space share create", async () => {
@@ -104,6 +112,24 @@ describe("help", () => {
 })
 
 describe("errors", () => {
+	test.each(["list", "create", "move"])(
+		"rejects conflicting doc %s scopes before login",
+		async command => {
+			let args = command === "move" ? ["co_doc"] : []
+			let result = await runCli([
+				"doc",
+				command,
+				...args,
+				"--space",
+				"Team",
+				"--scope",
+				"personal",
+			])
+			expect(result.exitCode).not.toBe(0)
+			expect(result.stderr).toContain("Use either --space or --scope")
+		},
+	)
+
 	test("reports logged out whoami cleanly", async () => {
 		let result = await runCli(["auth", "whoami"], {
 			ALKALYE_SYNC_PEER: "ws://localhost",

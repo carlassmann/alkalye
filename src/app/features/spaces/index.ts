@@ -42,3 +42,9 @@ export {
 	SpaceSettingsScreen,
 	spaceSettingsResolve,
 } from "./screens/space-settings-screen"
+export {
+	resolveSpaceByRef,
+	formatAmbiguousSpace,
+	summarizeFolderTree,
+} from "./lib/space-lookup"
+export { loadSpaceTrees } from "./lib/space-tree"

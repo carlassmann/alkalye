@@ -30,9 +30,10 @@ OAuth uses PKCE S256 and binds client ID, redirect URI, resource, and scope. Cli
 
 ## Tool surface
 
-- `list_documents`
+- `list_spaces` shows space IDs, names, roles, and active document counts at the root and directly in each folder, including personal folders
+- `list_documents` optionally filters by `space` (personal, ID, or case-insensitive name)
 - `get_document`
-- `create_document` personally or in a writable space
+- `create_document` personally or in a writable space using `space` or the existing `spaceId`. If both are supplied, they must identify the same space
 - `update_document` with mandatory revision precondition
 - `rename_document` with mandatory revision precondition
 - `archive_document`

@@ -117,7 +117,7 @@ alkalye doc create --content "# Quick Note\nSome text"
 alkalye doc create --content-file draft.md
 
 # Create in a space
-alkalye doc create --stdin --scope space:<space-id> < doc.md
+alkalye doc create --stdin --space "Team Docs" < doc.md
 
 # List personal docs
 alkalye doc list
@@ -126,7 +126,7 @@ alkalye doc list
 alkalye doc list --scope all
 
 # List docs in a specific space
-alkalye doc list --scope space:<space-id>
+alkalye doc list --space "Team Docs"
 
 # List deleted docs
 alkalye doc list --deleted
@@ -145,7 +145,7 @@ cat updated.md | alkalye doc update <doc-id> --stdin
 alkalye doc rename <doc-id> --title "New Title"
 
 # Move between personal and space
-alkalye doc move <doc-id> --scope space:<space-id>
+alkalye doc move <doc-id> --space "Team Docs"
 alkalye doc move <doc-id> --scope personal
 
 # Soft-delete and restore
@@ -178,6 +178,10 @@ Embed an uploaded asset by inserting its `reference` into the document content w
 
 Spaces are shared containers for documents with role-based membership.
 
+Run `alkalye space tree` before filing a note. Use an existing folder by setting `path: projects/roadmap` in YAML frontmatter. Counts include only documents directly in each folder.
+
+Space commands accept an ID or a case-insensitive name. If names match multiple spaces, use one of the returned IDs. For `doc list`, `doc create`, and `doc move`, use either `--space "Team Docs"` or `--scope "space:Team Docs"`. Use `--space personal` for personal documents.
+
 ```bash
 # Create
 alkalye space create --name "Team Docs"
@@ -185,8 +189,13 @@ alkalye space create --name "Team Docs"
 # List
 alkalye space list
 
+# Count active documents in each folder
+alkalye space tree --json
+alkalye space tree personal
+alkalye space tree "Team Docs"
+
 # Show metadata
-alkalye space get <space-id>
+alkalye space get "Team Docs"
 
 # List documents in a space
 alkalye space docs <space-id>

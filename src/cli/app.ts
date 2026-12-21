@@ -1,4 +1,4 @@
-import { Command, Options } from "@effect/cli"
+import { Args, Command, Options } from "@effect/cli"
 import { version as packageVersion } from "@/cli/version"
 import { descriptions } from "@/cli/help"
 import {
@@ -32,6 +32,7 @@ import {
 	leaveSpace,
 	listSpaceCollaborators,
 	listSpaceMembers,
+	loadSpaceTrees,
 	makeSpacePrivate,
 	makeSpacePublic,
 	parseSpaceInviteLink,
@@ -66,6 +67,7 @@ import {
 	passphraseStdinOption,
 	roleOption,
 	scopeOption,
+	spaceOption,
 	spaceIdArg,
 	spaceRoleOption,
 	staleOkOption,
@@ -73,7 +75,7 @@ import {
 	syncOption,
 	titleOption,
 } from "@/cli/options"
-import { parseDocScope } from "@/cli/parse"
+import { parseDocScope, scopeFromOptions } from "@/cli/parse"
 import {
 	createAuthenticatedJazz,
 	generatePassphrase,
@@ -296,18 +298,18 @@ let docList = Command.make(
 	{
 		...globalOptions,
 		scope: scopeOption,
+		space: spaceOption,
 		deleted: deletedOption,
 	},
 	args =>
 		runCommand("doc.list", args, async config => {
+			let scope = scopeFromOptions(
+				getOptionString(args.scope),
+				getOptionString(args.space),
+			)
 			let jazz = await createAuthenticatedJazz(config)
 			let account = await loadAccount(jazz, config.timeoutMs)
-			let docs = await listDocs(
-				account,
-				getOptionString(args.scope),
-				args.deleted,
-				config.timeoutMs,
-			)
+			let docs = await listDocs(account, scope, args.deleted, config.timeoutMs)
 			await jazz.done()
 			return docs
 		}),
@@ -371,6 +373,7 @@ let docCreate = Command.make(
 	{
 		...globalOptions,
 		scope: scopeOption,
+		space: spaceOption,
 		content: contentOption,
 		contentFile: contentFileOption,
 		stdin: stdinOption,
@@ -378,6 +381,12 @@ let docCreate = Command.make(
 	},
 	args =>
 		runCommand("doc.create", args, async config => {
+			let scope = parseDocScope(
+				scopeFromOptions(
+					getOptionString(args.scope),
+					getOptionString(args.space),
+				),
+			)
 			let content = await readRequiredContentInput(
 				args.content,
 				args.contentFile,
@@ -385,17 +394,13 @@ let docCreate = Command.make(
 			)
 			let jazz = await createAuthenticatedJazz(config)
 			let account = await loadAccount(jazz, config.timeoutMs)
-			let scope = parseDocScope(getOptionString(args.scope))
 			let doc =
 				scope.kind === "personal"
 					? await createPersonalDocument(account, content)
 					: await createSpaceScopedDoc(account, scope.spaceId, content)
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return summarizeDoc(
-				doc,
-				scope.kind === "space" ? scope.spaceId : undefined,
-			)
+			return summarizeDoc(doc)
 		}),
 )
 
@@ -473,34 +478,34 @@ let docMove = Command.make(
 	{
 		...globalOptions,
 		docId: docIdArg,
-		scope: Options.text("scope").pipe(
-			Options.withDescription("Destination: personal or space:<id>."),
-		),
+		scope: scopeOption,
+		space: spaceOption,
 	},
 	args =>
 		runCommand("doc.move", args, async config => {
+			let destination = scopeFromOptions(
+				getOptionString(args.scope),
+				getOptionString(args.space),
+			)
+			if (!destination)
+				throw new CliUsageError({ message: "Provide --space or --scope" })
+			let nextScope = parseDocScope(destination)
 			let jazz = await createAuthenticatedJazz(config)
 			let account = await loadAccount(jazz, config.timeoutMs)
 			let located = await findDocument(account, args.docId)
-			let nextScope = parseDocScope(args.scope)
+			let target =
+				nextScope.kind === "space"
+					? findSpace(account, nextScope.spaceId)
+					: null
 			await moveDocumentToSpace({
 				doc: located.doc,
-				destination:
-					nextScope.kind === "personal"
-						? null
-						: {
-								id: nextScope.spaceId,
-								name: findSpace(account, nextScope.spaceId).name,
-							},
+				destination: target ? { id: target.$jazz.id, name: target.name } : null,
 				currentSpaceId: located.space?.$jazz.id,
 				me: account,
 			})
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return summarizeDoc(
-				located.doc,
-				nextScope.kind === "space" ? nextScope.spaceId : undefined,
-			)
+			return summarizeDoc(located.doc)
 		}),
 )
 
@@ -807,6 +812,29 @@ let spaceList = Command.make("list", globalOptions, args =>
 	}),
 )
 
+let spaceTree = Command.make(
+	"tree",
+	{ ...globalOptions, space: Args.optional(spaceIdArg) },
+	args =>
+		runCommand("space.tree", args, async config => {
+			let jazz = await createAuthenticatedJazz(config)
+			try {
+				let account = await loadAccount(jazz, config.timeoutMs)
+				let ref = getOptionString(args.space)
+				let normalizedRef = ref?.trim()
+				let filter =
+					normalizedRef === undefined
+						? undefined
+						: normalizedRef.toLowerCase() === "personal"
+							? "personal"
+							: findSpace(account, normalizedRef).$jazz.id
+				return await loadSpaceTrees(account, filter)
+			} finally {
+				await jazz.done()
+			}
+		}),
+)
+
 let spaceGet = Command.make(
 	"get",
 	{
@@ -920,7 +948,7 @@ let spaceDelete = Command.make(
 			await permanentlyDeleteSpace(space, account)
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return { spaceId: args.spaceId, deleted: true }
+			return { spaceId: space.$jazz.id, deleted: true }
 		}),
 )
 
@@ -938,7 +966,7 @@ let spaceLeave = Command.make(
 			await leaveSpace(space, account)
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return { spaceId: args.spaceId, left: true }
+			return { spaceId: space.$jazz.id, left: true }
 		}),
 )
 
@@ -958,7 +986,7 @@ let spaceShareCreate = Command.make(
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
 			return {
-				spaceId: args.spaceId,
+				spaceId: space.$jazz.id,
 				role: args.role,
 				inviteGroupId: result.inviteGroup.$jazz.id,
 				link: result.link,
@@ -982,7 +1010,7 @@ let spaceShareRevoke = Command.make(
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
 			return {
-				spaceId: args.spaceId,
+				spaceId: space.$jazz.id,
 				inviteGroupId: args.inviteGroupId,
 				revoked: true,
 			}
@@ -1023,7 +1051,7 @@ let spaceShareRole = Command.make(
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
 			return {
-				spaceId: args.spaceId,
+				spaceId: space.$jazz.id,
 				inviteGroupId: args.inviteGroupId,
 				role: args.role,
 			}
@@ -1054,7 +1082,7 @@ let spacePublicEnable = Command.make(
 			makeSpacePublic(space)
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return { spaceId: args.spaceId, public: true }
+			return { spaceId: space.$jazz.id, public: true }
 		}),
 )
 
@@ -1072,7 +1100,7 @@ let spacePublicDisable = Command.make(
 			makeSpacePrivate(space)
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return { spaceId: args.spaceId, public: false }
+			return { spaceId: space.$jazz.id, public: false }
 		}),
 )
 
@@ -1089,7 +1117,7 @@ let spacePublicLink = Command.make(
 			let space = findSpace(account, args.spaceId)
 			await jazz.done()
 			return {
-				spaceId: args.spaceId,
+				spaceId: space.$jazz.id,
 				link: buildSpacePublicLink(config.baseUrl, space.$jazz.id),
 			}
 		}),
@@ -1108,6 +1136,7 @@ let spaceCommand = Command.make("space").pipe(
 	Command.withDescription(descriptions.space),
 	Command.withSubcommands([
 		spaceList,
+		spaceTree,
 		spaceGet,
 		spaceMembers,
 		spaceDocs,

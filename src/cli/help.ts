@@ -104,7 +104,7 @@ let groups: Record<string, GroupDef> = {
 			{
 				heading: "Core commands",
 				items: [
-					["list", "List documents (--scope personal|all|space:<id>)"],
+					["list", "List documents (--scope personal|all|space:<id-or-name>)"],
 					["get", "Show document metadata"],
 					["content", "Print raw document content (pipe-friendly)"],
 					["create", "Create a document"],
@@ -194,6 +194,7 @@ let groups: Record<string, GroupDef> = {
 				heading: "Core commands",
 				items: [
 					["list", "List spaces"],
+					["tree", "Count documents by folder and space"],
 					["get", "Show space metadata"],
 					["members", "List members"],
 					["docs", "List documents in a space"],
@@ -350,7 +351,8 @@ let leaves: Record<string, LeafDef> = {
 		summary: "List documents.",
 		usage: "alkalye doc list [options]",
 		options: [
-			"--scope <scope>   personal (default), all, or space:<id>",
+			"--space <id-or-name>   Space ID, name, or personal. Use instead of --scope.",
+			"--scope <scope>   personal (default), all, or space:<id-or-name>",
 			"--deleted         Show deleted documents instead of active",
 		],
 		examples: [
@@ -413,7 +415,8 @@ let leaves: Record<string, LeafDef> = {
 			"--content <str>       Inline content (supports \\n for newlines)",
 			"--content-file <f>    Read content from file",
 			"--stdin               Read content from stdin",
-			"--scope <scope>       personal (default) or space:<id>",
+			"--space <id-or-name>   Space ID, name, or personal. Use instead of --scope.",
+			"--scope <scope>       personal (default) or space:<id-or-name>",
 			"--sync                Wait for remote sync",
 		],
 		examples: [
@@ -445,8 +448,11 @@ let leaves: Record<string, LeafDef> = {
 	},
 	"doc move": {
 		summary: "Move document to personal or space scope.",
-		usage: "alkalye doc move <doc-id> --scope <scope>",
-		options: ["--scope <scope>   personal or space:<id>"],
+		usage: "alkalye doc move <doc-id> (--space <id-or-name> | --scope <scope>)",
+		options: [
+			"--space <id-or-name>   Space ID, name, or personal. Use instead of --scope.",
+			"--scope <scope>   personal or space:<id-or-name>",
+		],
 		examples: [
 			"alkalye doc move co_xyz --scope space:co_abc",
 			"alkalye doc move co_xyz --scope personal",
@@ -578,17 +584,27 @@ let leaves: Record<string, LeafDef> = {
 		usage: "alkalye space list",
 		examples: ["alkalye space list --json"],
 	},
+	"space tree": {
+		summary:
+			"Count active documents by folder in all spaces, personal, or one space by ID or name.",
+		usage: "alkalye space tree [space]",
+		examples: [
+			"alkalye space tree --json",
+			'alkalye space tree "Team Docs"',
+			"alkalye space tree personal",
+		],
+	},
 	"space get": {
 		summary: "Show space metadata.",
-		usage: "alkalye space get <space-id>",
+		usage: "alkalye space get <space-id-or-name>",
 	},
 	"space members": {
 		summary: "List space members.",
-		usage: "alkalye space members <space-id>",
+		usage: "alkalye space members <space-id-or-name>",
 	},
 	"space docs": {
 		summary: "List documents in a space.",
-		usage: "alkalye space docs <space-id>",
+		usage: "alkalye space docs <space-id-or-name>",
 	},
 	"space create": {
 		summary: "Create a space.",
@@ -598,35 +614,36 @@ let leaves: Record<string, LeafDef> = {
 	},
 	"space rename": {
 		summary: "Rename a space.",
-		usage: "alkalye space rename <space-id> --name <name>",
+		usage: "alkalye space rename <space-id-or-name> --name <name>",
 		options: ["--name <name>   New space name"],
 	},
 	"space delete": {
 		summary: "Permanently delete a space.",
-		usage: "alkalye space delete <space-id>",
+		usage: "alkalye space delete <space-id-or-name>",
 	},
 	"space leave": {
 		summary: "Leave a shared space.",
-		usage: "alkalye space leave <space-id>",
+		usage: "alkalye space leave <space-id-or-name>",
 	},
 	"space share create": {
 		summary: "Create an invite link for a space.",
-		usage: "alkalye space share create <space-id> --role <role>",
+		usage: "alkalye space share create <space-id-or-name> --role <role>",
 		options: ["--role writer|reader   Collaborator role"],
 	},
 	"space share revoke": {
 		summary: "Revoke a space invite group.",
-		usage: "alkalye space share revoke <space-id> --invite-group-id <id>",
+		usage:
+			"alkalye space share revoke <space-id-or-name> --invite-group-id <id>",
 		options: ["--invite-group-id <id>   Invite group to revoke"],
 	},
 	"space share list": {
 		summary: "List space collaborators.",
-		usage: "alkalye space share list <space-id>",
+		usage: "alkalye space share list <space-id-or-name>",
 	},
 	"space share role": {
 		summary: "Change a space collaborator's role.",
 		usage:
-			"alkalye space share role <space-id> --invite-group-id <id> --role <role>",
+			"alkalye space share role <space-id-or-name> --invite-group-id <id> --role <role>",
 		options: [
 			"--invite-group-id <id>            Invite group to update",
 			"--role admin|manager|writer|reader New role",
@@ -634,15 +651,15 @@ let leaves: Record<string, LeafDef> = {
 	},
 	"space public enable": {
 		summary: "Make a space publicly accessible.",
-		usage: "alkalye space public enable <space-id>",
+		usage: "alkalye space public enable <space-id-or-name>",
 	},
 	"space public disable": {
 		summary: "Make a space private.",
-		usage: "alkalye space public disable <space-id>",
+		usage: "alkalye space public disable <space-id-or-name>",
 	},
 	"space public link": {
 		summary: "Get the public link for a space.",
-		usage: "alkalye space public link <space-id>",
+		usage: "alkalye space public link <space-id-or-name>",
 	},
 
 	// invite
