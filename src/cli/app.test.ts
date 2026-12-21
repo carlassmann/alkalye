@@ -103,6 +103,66 @@ describe("help", () => {
 	})
 })
 
+describe("document search and incremental edits", () => {
+	test.each([
+		["search", "--limit"],
+		["append", "--heading"],
+		["patch", "--replace-all"],
+	])("shows doc %s help", async (command, flag) => {
+		let result = await runCli(["doc", command, "--help"])
+		expect(result.exitCode).toBe(0)
+		expect(result.stdout).toContain(flag)
+	})
+	test.each([
+		{ args: ["search", "--scope", "all"], message: "--tag" },
+		{ args: ["append", "co_id"], message: "--content" },
+		{ args: ["patch", "co_id", "--old", "before"], message: "--new-file" },
+		{
+			args: [
+				"patch",
+				"co_id",
+				"--old",
+				"before",
+				"--old-file",
+				"cli.ts",
+				"--new",
+				"after",
+			],
+			message: "--old-file",
+		},
+	])(
+		"rejects incomplete or conflicting sources for $args",
+		async ({ args, message }) => {
+			let result = await runCli(["doc", ...args], {
+				ALKALYE_SYNC_PEER: "ws://localhost",
+			})
+			expect(result.exitCode).toBe(2)
+			expect(result.stderr).toContain(message)
+		},
+	)
+	test.each([
+		[
+			"search",
+			"two terms",
+			"--scope",
+			"personal",
+			"--tag",
+			"work",
+			"--limit",
+			"1",
+		],
+		["search", "--path", "work"],
+		["append", "co_id", "--content", "text", "--heading", "Notes"],
+		["patch", "co_id", "--old", "before", "--new", "", "--replace-all"],
+	])("parses doc %s before checking authentication", async (...args) => {
+		let result = await runCli(["doc", ...args, "--json"], {
+			ALKALYE_SYNC_PEER: "ws://localhost",
+		})
+		expect(result.exitCode).toBe(3)
+		expect(result.stderr).toContain(`"command": "doc.${args[0]}"`)
+	})
+})
+
 describe("errors", () => {
 	test("reports logged out whoami cleanly", async () => {
 		let result = await runCli(["auth", "whoami"], {

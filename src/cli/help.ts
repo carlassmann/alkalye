@@ -105,6 +105,9 @@ let groups: Record<string, GroupDef> = {
 				heading: "Core commands",
 				items: [
 					["list", "List documents (--scope personal|all|space:<id>)"],
+					["search", "Search document text, titles, paths and tags"],
+					["append", "Append text to a document or section"],
+					["patch", "Replace exact text in a document"],
 					["get", "Show document metadata"],
 					["content", "Print raw document content (pipe-friendly)"],
 					["create", "Create a document"],
@@ -359,6 +362,37 @@ let leaves: Record<string, LeafDef> = {
 			"alkalye doc list --scope space:co_xyz --json",
 			"alkalye doc list --deleted",
 		],
+	},
+	"doc search": {
+		summary:
+			"Search active documents. Supply a query, --path or --tag. Every query term must match.",
+		usage: "alkalye doc search [query] [options]",
+		options: [
+			"--scope <scope>   all (default), personal, or space:<id>",
+			"--path <prefix>   Filter by path prefix",
+			"--tag <tag>       Filter by exact tag",
+			"--limit <n>       Return 1 to 100 results (default 20)",
+		],
+		examples: ['alkalye doc search "launch notes" --tag draft'],
+	},
+	"doc append": {
+		summary: "Append Markdown to a document or section.",
+		usage: "alkalye doc append <doc-id> <content option> [--heading <heading>]",
+		options: [
+			"--content <str>       Inline content",
+			"--content-file <f>    Read content from file",
+			"--stdin               Read content from stdin",
+			"--heading <heading>   Match one heading by text, ignoring case",
+		],
+	},
+	"doc patch": {
+		summary: "Replace exact text. Supply one source for each side.",
+		usage:
+			"alkalye doc patch <doc-id> (--old <str> | --old-file <file>) (--new <str> | --new-file <file>) [--replace-all]",
+		options: [
+			"--replace-all    Replace every occurrence. By default the match must be unique.",
+		],
+		examples: ['alkalye doc patch co_xyz --old "Draft" --new "Final"'],
 	},
 	"doc get": {
 		summary: "Show document metadata.",

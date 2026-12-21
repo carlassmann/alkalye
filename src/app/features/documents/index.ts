@@ -12,6 +12,14 @@ export { createSpaceDocument } from "./lib/create-space-document"
 export { replaceDocumentContent } from "./lib/replace-document-content"
 
 // lib — document CRUD
+export { searchDocuments, searchableDocument } from "./lib/document-search"
+export type { DocumentSearchOptions } from "./lib/document-search"
+export {
+	appendDocumentContent,
+	patchDocumentContent,
+} from "./lib/document-patch"
+export type { DocumentEdit } from "./lib/document-patch"
+
 export {
 	createPersonalDocument,
 	deletePersonalDocument,

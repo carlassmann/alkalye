@@ -88,8 +88,11 @@ describe("Alkalye MCP tool catalog", () => {
 
 		expect(tools.map(tool => tool.name)).toEqual([
 			"list_documents",
+			"search_documents",
 			"get_document",
 			"update_document",
+			"append_document",
+			"patch_document",
 			"create_document",
 			"rename_document",
 			"archive_document",
@@ -99,6 +102,14 @@ describe("Alkalye MCP tool catalog", () => {
 			"set_comment_resolved",
 			"rename_space",
 		])
+		expect(
+			tools.find(tool => tool.name === "search_documents")?.annotations,
+		).toMatchObject({ readOnlyHint: true, idempotentHint: true })
+		for (let name of ["append_document", "patch_document"]) {
+			expect(tools.find(tool => tool.name === name)?.annotations).toMatchObject(
+				{ readOnlyHint: false, idempotentHint: false, destructiveHint: false },
+			)
+		}
 		for (let tool of tools) {
 			expect(tool.title).toBeTruthy()
 			expect(tool.description).toBeTruthy()
@@ -116,13 +127,139 @@ describe("Alkalye MCP tool catalog", () => {
 		}
 	})
 
-	it("uses the user’s Jazz permissions, hides archived documents, and creates personally", async () => {
-		await setupJazzTestSync()
-		let account = await createJazzTestAccount({
-			isCurrentActiveAccount: true,
-			AccountSchema: UserAccount,
+	it("ranks matches, filters spaces and metadata, and excludes archived documents", async () => {
+		let { client, account } = await connectedClient()
+		let title = await createPersonalDocument(
+			account,
+			"---\npath: Work/Notes\ntags: Draft, Team\n---\n# Neptune",
+		)
+		let body = await createPersonalDocument(
+			account,
+			"# Orbit\n\nNeptune arrives",
+		)
+		let archived = await createPersonalDocument(account, "# Neptune archived")
+		archived.$jazz.set("deletedAt", new Date())
+		let loaded = await account.$jazz.ensureLoaded({
+			resolve: { root: { documents: true, spaces: true } },
 		})
-		setActiveAccount(account)
+		let space = createSpace("Team", loaded.root)
+		body.$jazz.set("spaceId", space.$jazz.id)
+		let team = await space.$jazz.ensureLoaded({ resolve: { documents: true } })
+		team.documents.$jazz.push(body)
+		async function search(args: Record<string, unknown>) {
+			return client.callTool({ name: "search_documents", arguments: args })
+		}
+		expect((await search({ limit: 1 })).isError).toBe(true)
+		expect(
+			(await search({ query: "neptune" })).structuredContent,
+		).toMatchObject({
+			results: [
+				{
+					documentId: title.$jazz.id,
+					title: "Neptune",
+					path: "Work/Notes",
+					tags: ["Draft", "Team"],
+				},
+				{
+					documentId: body.$jazz.id,
+					spaceId: space.$jazz.id,
+					spaceName: "Team",
+					matches: [{ line: 3, snippet: "Neptune arrives" }],
+				},
+			],
+		})
+		expect(
+			(await search({ spaceId: "personal", query: "neptune" }))
+				.structuredContent,
+		).toMatchObject({ results: [{ documentId: title.$jazz.id }] })
+		expect(
+			(await search({ spaceId: space.$jazz.id, query: "neptune" }))
+				.structuredContent,
+		).toMatchObject({ results: [{ documentId: body.$jazz.id }] })
+		expect(
+			(await search({ tag: "draft", pathPrefix: "work/" })).structuredContent,
+		).toMatchObject({ results: [{ documentId: title.$jazz.id }] })
+		expect(
+			(await search({ query: "neptune", tag: "other" })).structuredContent,
+		).toEqual({ results: [] })
+	})
+
+	it("appends and patches only at the requested revision and refreshes metadata", async () => {
+		let { client, account } = await connectedClient()
+		let doc = await createPersonalDocument(
+			account,
+			"# Draft\n## Plan\nitem\n## Log",
+		)
+		let documentId = doc.$jazz.id
+		let revision = z.object({ revision: z.string() })
+		async function edit(name: string, args: Record<string, unknown>) {
+			return client.callTool({ name, arguments: { documentId, ...args } })
+		}
+		let end = await edit("append_document", { text: "item" })
+		expect(doc.content.toString()).toBe("# Draft\n## Plan\nitem\n## Log\nitem")
+		let first = revision.parse(end.structuredContent).revision
+		let section = await edit("append_document", {
+			heading: "Plan",
+			text: "review",
+			expectedRevision: first,
+		})
+		let expectedRevision = revision.parse(section.structuredContent).revision
+		expect(doc.content.toString()).toBe(
+			"# Draft\n## Plan\nitem\nreview\n## Log\nitem",
+		)
+		expect(
+			(
+				await edit("append_document", {
+					text: "stale",
+					expectedRevision: first,
+				})
+			).isError,
+		).toBe(true)
+		expect(
+			(
+				await edit("patch_document", {
+					oldText: "Draft",
+					newText: "stale",
+					expectedRevision: first,
+				})
+			).isError,
+		).toBe(true)
+		for (let oldText of ["missing", "item"]) {
+			expect(
+				(
+					await edit("patch_document", {
+						oldText,
+						newText: "bad",
+						expectedRevision,
+					})
+				).isError,
+			).toBe(true)
+		}
+		let renamed = await edit("patch_document", {
+			oldText: "Draft",
+			newText: "Final",
+			expectedRevision,
+		})
+		expect(renamed.structuredContent).toMatchObject({
+			documentId,
+			replacements: 1,
+			updatedAt: expect.any(String),
+		})
+		expect(doc.title).toBe("Final")
+		let all = await edit("patch_document", {
+			oldText: "item",
+			newText: "done",
+			replaceAll: true,
+			expectedRevision: revision.parse(renamed.structuredContent).revision,
+		})
+		expect(all.structuredContent).toMatchObject({ replacements: 2 })
+		expect(doc.content.toString()).toBe(
+			"# Final\n## Plan\ndone\nreview\n## Log\ndone",
+		)
+	})
+
+	it("uses the user’s Jazz permissions, hides archived documents, and creates personally", async () => {
+		let { client, account } = await connectedClient()
 		let active = await createPersonalDocument(account, "# Active\n\nHello")
 		let archived = await createPersonalDocument(account, "# Archived")
 		archived.$jazz.set("deletedAt", new Date())
@@ -139,28 +276,6 @@ describe("Alkalye MCP tool catalog", () => {
 			resolve: { documents: { $each: { content: true } } },
 		})
 		loadedSpace.documents.$jazz.push(spaceDocument)
-		jazzMocks.runWithUserAccount.mockImplementation(
-			async (
-				_syncServer: string,
-				_credentials: unknown,
-				operation: (agent: {
-					account: typeof account
-					close(): Promise<void>
-				}) => Promise<unknown>,
-			) => operation({ account, async close() {} }),
-		)
-		let { createAlkalyeServer } = await import("./server")
-		let server = createAlkalyeServer("credential")
-		let client = new Client({ name: "integration-qa", version: "1.0.0" })
-		let [clientTransport, serverTransport] =
-			InMemoryTransport.createLinkedPair()
-		await server.connect(serverTransport)
-		await client.connect(clientTransport)
-		closeConnections = async () => {
-			await client.close()
-			await server.close()
-		}
-
 		let listed = await client.callTool({
 			name: "list_documents",
 			arguments: {},
@@ -269,6 +384,23 @@ describe("Alkalye MCP tool catalog", () => {
 			},
 		})
 		expect(readerUpdate.isError).toBe(true)
+		for (let [name, args] of Object.entries({
+			append_document: { text: "no" },
+			patch_document: {
+				oldText: "Reader",
+				newText: "no",
+				expectedRevision: readerRevision,
+			},
+		})) {
+			let denied = await client.callTool({
+				name,
+				arguments: { documentId: reader.$jazz.id, ...args },
+			})
+			expect(denied.isError).toBe(true)
+			expect(denied.content).toMatchObject([
+				{ text: "You do not have write access" },
+			])
+		}
 		expect(reader.content.toString()).toBe("Reader content")
 		setActiveAccount(other)
 		sharedWriter.$jazz.owner.addMember(account, "manager")
@@ -323,3 +455,34 @@ describe("Alkalye MCP tool catalog", () => {
 		setActiveAccount(account)
 	})
 })
+
+async function connectedClient() {
+	await setupJazzTestSync()
+	let account = await createJazzTestAccount({
+		isCurrentActiveAccount: true,
+		AccountSchema: UserAccount,
+	})
+	setActiveAccount(account)
+	jazzMocks.runWithUserAccount.mockImplementation(
+		async (
+			_syncServer: string,
+			_credentials: unknown,
+			operation: (agent: {
+				account: typeof account
+				close(): Promise<void>
+			}) => Promise<unknown>,
+		) => operation({ account, async close() {} }),
+	)
+	let { createAlkalyeServer } = await import("./server")
+	let server = createAlkalyeServer("credential")
+	let client = new Client({ name: "integration-qa", version: "1.0.0" })
+	let [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+	await server.connect(serverTransport)
+	await client.connect(clientTransport)
+	closeConnections = async () => {
+		await client.close()
+		await server.close()
+	}
+
+	return { client, account }
+}

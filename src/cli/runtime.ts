@@ -4,7 +4,12 @@ import process from "node:process"
 import { Effect } from "effect"
 import * as Option from "effect/Option"
 import { co } from "jazz-tools"
-import { createPersonalDocument } from "@/app/features/documents"
+import {
+	createPersonalDocument,
+	searchableDocument,
+	searchDocuments,
+	type DocumentSearchOptions,
+} from "@/app/features/documents"
 import { getDocumentTitle } from "@/app/features/documents"
 import { compactDocumentContent } from "@/app/features/documents/lib/document-generations"
 import { replaceDocumentContent } from "@/app/features/documents"
@@ -34,6 +39,9 @@ export {
 	runCommand,
 	loadAccount,
 	listDocs,
+	searchDocs,
+	getOptionNumber,
+	readPatchInput,
 	findDocument,
 	compactCliDocument,
 	replaceCliDocumentContent,
@@ -115,7 +123,10 @@ function runCommand<A extends GlobalArgs>(
 	)
 }
 
-async function loadAccount(jazz: JazzContext, timeoutMs: number = 10_000) {
+async function loadAccount(
+	jazz: Pick<JazzContext, "account" | "isConnected">,
+	timeoutMs: number = 10_000,
+) {
 	if (jazz.isConnected()) {
 		try {
 			await jazz.account.$jazz.waitForAllCoValuesSync({ timeout: timeoutMs })
@@ -168,6 +179,43 @@ async function listDocs(
 	)
 }
 
+async function searchDocs(
+	account: LoadedAccount,
+	scopeValue: string | undefined,
+	options: DocumentSearchOptions,
+	timeoutMs: number,
+) {
+	let scope = parseScope(scopeValue ?? "all")
+	let names = new Map<string, string>()
+	for (let space of account.root.spaces ?? []) {
+		if (space?.$isLoaded) names.set(space.$jazz.id, space.name)
+	}
+	let entries = collectDocsForScope(account, scope, false)
+	let docs = await Promise.all(
+		entries.map(async ({ doc, spaceId }) => {
+			let loaded = await withTimeout(
+				loadRawDocumentMetadata(doc.$jazz.id),
+				timeoutMs,
+				`Timed out searching document ${doc.$jazz.id}`,
+			)
+			if (
+				!loaded.$isLoaded ||
+				loaded.deletedAt ||
+				(!spaceId && loaded.spaceId && names.has(loaded.spaceId))
+			)
+				return []
+			return [
+				searchableDocument(
+					loaded,
+					spaceId ?? undefined,
+					spaceId ? names.get(spaceId) : undefined,
+				),
+			]
+		}),
+	)
+	return searchDocuments(docs.flat(), options)
+}
+
 async function findDocument(account: LoadedAccount, docId: string) {
 	for (let doc of account.root.documents) {
 		if (doc?.$jazz.id === docId) {
@@ -208,6 +256,27 @@ async function replaceCliDocumentContent(
 				"Large document replacement could not establish a safe generation cutover. Retry after sync completes and collaborators disconnect.",
 		})
 	}
+}
+
+async function readPatchInput(
+	name: "old" | "new",
+	inline: Option.Option<string>,
+	file: Option.Option<string>,
+) {
+	if (Option.isSome(inline) === Option.isSome(file))
+		throw new CliUsageError({
+			message: `Provide exactly one of --${name} or --${name}-file`,
+		})
+	let text = Option.isSome(file)
+		? await readFile(file.value, "utf8")
+		: Option.getOrThrow(inline)
+	if (name === "old" && !text)
+		throw new CliUsageError({ message: "Old text must not be empty" })
+	return text
+}
+
+function getOptionNumber(value: Option.Option<number> | undefined) {
+	return value && Option.isSome(value) ? value.value : undefined
 }
 
 async function loadCompactableCliDocument(doc: LoadedCliDocument) {
@@ -473,10 +542,6 @@ async function readContentInput(
 		return await readFile(contentFile.value, "utf8")
 	if (stdin) return await readStdin()
 	return undefined
-}
-
-function getOptionNumber(value: Option.Option<number> | undefined) {
-	return value && Option.isSome(value) ? value.value : undefined
 }
 
 function getErrorMessage(error: unknown): string {
