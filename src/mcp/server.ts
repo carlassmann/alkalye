@@ -7,6 +7,11 @@ import {
 	getDocumentTitle,
 	replaceDocumentContent,
 } from "@/app/features/documents"
+import {
+	resolveSpaceByRef,
+	formatAmbiguousSpace,
+	loadSpaceTrees,
+} from "@/app/features/spaces"
 import { createSpaceDocument, Space } from "@/schema"
 import {
 	addCommentReply,
@@ -24,6 +29,15 @@ import { toolSecurityMetadata } from "./metadata"
 
 export { createAlkalyeServer, mcpHandler }
 
+let folderTreeSchema = z.object({
+	documents: z.number(),
+	rootDocuments: z.number(),
+	folders: z.array(z.object({ path: z.string(), documents: z.number() })),
+})
+let spaceFilter = z
+	.string()
+	.optional()
+	.describe("Use personal, a space ID, or a case-insensitive space name.")
 let documentSummarySchema = z.object({
 	documentId: z.string(),
 	spaceId: z.string().optional(),
@@ -63,16 +77,43 @@ function createAlkalyeServer(credential: string | undefined) {
 		},
 		{
 			instructions:
-				"Act as the connected user, with their existing Jazz permissions. Read before editing and pass the returned revision to every update.",
+				"Act as the connected user, with their existing Jazz permissions. Call list_spaces first to inspect spaces (notebooks) and existing folder paths before creating or filing notes. When the request matches an existing space, use it instead of defaulting to personal. Set folders and tags in YAML frontmatter with path: projects/roadmap and tags: planning, notes. Link documents with [[documentId|Title]]. Read before editing and pass the returned revision to every update.",
 		},
+	)
+
+	server.registerTool(
+		"list_spaces",
+		{
+			title: "List spaces and folders",
+			description:
+				"Discover personal folders, spaces, roles, and active document counts directly in each folder.",
+			inputSchema: z.object({}),
+			...toolMetadata(
+				z.object({
+					personal: folderTreeSchema,
+					spaces: z.array(
+						folderTreeSchema.extend({
+							spaceId: z.string(),
+							name: z.string(),
+							role: z.string().nullable(),
+						}),
+					),
+				}),
+			),
+			annotations: readAnnotations(),
+		},
+		async () =>
+			withUser(credential, async account =>
+				toolResult(await loadSpaceTrees(account)),
+			),
 	)
 
 	server.registerTool(
 		"list_documents",
 		{
 			title: "List documents",
-			description: "List the connected user’s documents and spaces.",
-			inputSchema: z.object({}),
+			description: "List documents across all spaces or filter by space.",
+			inputSchema: z.object({ space: spaceFilter }),
 			...toolMetadata(
 				z.object({
 					personal: z.array(documentSummarySchema),
@@ -85,14 +126,9 @@ function createAlkalyeServer(credential: string | undefined) {
 					),
 				}),
 			),
-			annotations: {
-				readOnlyHint: true,
-				destructiveHint: false,
-				idempotentHint: true,
-				openWorldHint: false,
-			},
+			annotations: readAnnotations(),
 		},
-		async () =>
+		async ({ space: ref }) =>
 			withUser(credential, async account => {
 				let loaded = await account.$jazz.ensureLoaded({
 					resolve: {
@@ -111,33 +147,38 @@ function createAlkalyeServer(credential: string | undefined) {
 						},
 					},
 				})
-				let sharedSpaceIds = new Set(
-					(loaded.root.spaces ?? []).flatMap(space =>
-						space?.$isLoaded ? [space.$jazz.id] : [],
+				let available = (loaded.root.spaces ?? []).flatMap(space =>
+					space?.$isLoaded ? [space] : [],
+				)
+				let sharedSpaceIds = new Set(available.map(space => space.$jazz.id))
+				let selected = available
+				if (isPersonalSpaceRef(ref)) selected = []
+				else if (ref !== undefined) {
+					let result = resolveSpaceByRef(available, ref)
+					if (result.status === "ambiguous")
+						return toolError(formatAmbiguousSpace(result.matches))
+					if (result.status === "not_found") return toolError("Space not found")
+					selected = [result.space]
+				}
+				let personal =
+					ref === undefined || isPersonalSpaceRef(ref)
+						? loaded.root.documents.flatMap(document =>
+								document?.$isLoaded &&
+								!document.deletedAt &&
+								(!document.spaceId || !sharedSpaceIds.has(document.spaceId))
+									? [documentSummary(document, undefined)]
+									: [],
+							)
+						: []
+				let spaces = selected.map(space => ({
+					spaceId: space.$jazz.id,
+					name: space.name,
+					documents: space.documents.flatMap(document =>
+						document?.$isLoaded && !document.deletedAt
+							? [documentSummary(document, space.$jazz.id)]
+							: [],
 					),
-				)
-				let personal = loaded.root.documents.flatMap(document =>
-					document?.$isLoaded &&
-					!document.deletedAt &&
-					(!document.spaceId || !sharedSpaceIds.has(document.spaceId))
-						? [documentSummary(document, undefined)]
-						: [],
-				)
-				let spaces = (loaded.root.spaces ?? []).flatMap(space =>
-					space?.$isLoaded
-						? [
-								{
-									spaceId: space.$jazz.id,
-									name: space.name,
-									documents: space.documents.flatMap(document =>
-										document?.$isLoaded && !document.deletedAt
-											? [documentSummary(document, space.$jazz.id)]
-											: [],
-									),
-								},
-							]
-						: [],
-				)
+				}))
 				return toolResult({ personal, spaces })
 			}),
 	)
@@ -232,8 +273,9 @@ function createAlkalyeServer(credential: string | undefined) {
 		{
 			title: "Create document",
 			description:
-				"Create a personal document, or pass spaceId to create in one of the user’s spaces.",
+				"Create a document in a writable space by name or ID, or in personal by default.",
 			inputSchema: z.object({
+				space: spaceFilter,
 				spaceId: z.string().optional(),
 				content: z.string(),
 			}),
@@ -252,9 +294,11 @@ function createAlkalyeServer(credential: string | undefined) {
 				openWorldHint: false,
 			},
 		},
-		async ({ spaceId, content }) =>
+		async ({ space: ref, spaceId, content }) =>
 			withUser(credential, async (account, sync) => {
-				if (!spaceId) {
+				if (isPersonalSpaceRef(ref) && spaceId !== undefined)
+					return toolError("space and spaceId refer to different spaces")
+				if (!spaceId && (ref === undefined || isPersonalSpaceRef(ref))) {
 					let document = await createPersonalDocument(account, content)
 					await sync()
 					return toolResult({
@@ -272,10 +316,20 @@ function createAlkalyeServer(credential: string | undefined) {
 						},
 					},
 				})
-				let space = (loaded.root.spaces ?? []).find(
-					candidate => candidate?.$jazz.id === spaceId,
+				let available = (loaded.root.spaces ?? []).flatMap(space =>
+					space?.$isLoaded ? [space] : [],
 				)
-				if (!space?.$isLoaded) throw new Error("Space not found")
+				if (ref !== undefined) {
+					let result = resolveSpaceByRef(available, ref)
+					if (result.status === "ambiguous")
+						return toolError(formatAmbiguousSpace(result.matches))
+					if (result.status === "not_found") return toolError("Space not found")
+					if (spaceId !== undefined && spaceId !== result.space.$jazz.id)
+						return toolError("space and spaceId refer to different spaces")
+					spaceId = result.space.$jazz.id
+				}
+				if (!spaceId || !available.some(space => space.$jazz.id === spaceId))
+					throw new Error("Space not found")
 				let writableSpace = await Space.load(spaceId, {
 					resolve: { documents: true },
 					loadAs: account,
@@ -718,4 +772,8 @@ function authenticationRequired() {
 		...toolError("Authentication required"),
 		_meta: { "mcp/www_authenticate": `Bearer resource_metadata="${metadata}"` },
 	}
+}
+
+function isPersonalSpaceRef(ref: string | undefined): boolean {
+	return ref !== undefined && ref.trim().toLowerCase() === "personal"
 }

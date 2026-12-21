@@ -10,7 +10,11 @@ import { compactDocumentContent } from "@/app/features/documents/lib/document-ge
 import { replaceDocumentContent } from "@/app/features/documents"
 import { moveDocumentToSpace } from "@/app/features/documents"
 import { parseInviteLink } from "@/app/features/sharing"
-import { parseSpaceInviteLink } from "@/app/features/spaces"
+import {
+	parseSpaceInviteLink,
+	resolveSpaceByRef,
+	formatAmbiguousSpace,
+} from "@/app/features/spaces"
 import { resolveCliConfig } from "@/cli/config"
 import type { CliConfig } from "@/cli/config"
 import {
@@ -270,12 +274,18 @@ async function loadDocumentForMutation(
 	return doc
 }
 
-function findSpace(account: LoadedAccount, spaceId: string) {
-	let space = account.root.spaces?.find(item => item?.$jazz.id === spaceId)
-	if (!space?.$isLoaded) {
-		throw new NotFoundError({ message: `Space not found: ${spaceId}` })
+function findSpace(account: LoadedAccount, spaceRef: string) {
+	let spaces = (account.root.spaces ?? []).flatMap(space =>
+		space?.$isLoaded ? [space] : [],
+	)
+	let result = resolveSpaceByRef(spaces, spaceRef)
+	if (result.status === "ambiguous") {
+		throw new ValidationError({ message: formatAmbiguousSpace(result.matches) })
 	}
-	return space
+	if (result.status === "not_found") {
+		throw new NotFoundError({ message: `Space not found: ${spaceRef}` })
+	}
+	return result.space
 }
 
 async function createSpaceScopedDoc(

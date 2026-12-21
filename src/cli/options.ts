@@ -10,6 +10,7 @@ export {
 	linkOption,
 	inviteGroupIdOption,
 	scopeOption,
+	spaceOption,
 	deletedOption,
 	offlineOption,
 	localOption,
@@ -100,8 +101,15 @@ let linkOption = Options.text("link").pipe(
 let inviteGroupIdOption = Options.text("invite-group-id").pipe(
 	Options.withDescription("Invite group ID."),
 )
+let spaceOption = Options.optional(Options.text("space")).pipe(
+	Options.withDescription(
+		"Space ID, name, or personal. Use instead of --scope.",
+	),
+)
 let scopeOption = Options.optional(Options.text("scope")).pipe(
-	Options.withDescription("Document scope: personal, all, or space:<id>."),
+	Options.withDescription(
+		"Document scope: personal, all, or space:<id-or-name>.",
+	),
 )
 let deletedOption = Options.boolean("deleted").pipe(
 	Options.withDescription("Include deleted documents instead of active ones."),
@@ -148,6 +156,6 @@ let docIdArg = Args.text({ name: "doc-id" }).pipe(
 let commentIdArg = Args.text({ name: "comment-id" }).pipe(
 	Args.withDescription("Comment thread ID."),
 )
-let spaceIdArg = Args.text({ name: "space-id" }).pipe(
-	Args.withDescription("Space ID."),
+let spaceIdArg = Args.text({ name: "space-id-or-name" }).pipe(
+	Args.withDescription("Space ID or case-insensitive name."),
 )

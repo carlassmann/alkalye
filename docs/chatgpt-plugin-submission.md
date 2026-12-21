@@ -62,7 +62,7 @@ Enter the reviewer passphrase and the following instructions in the portal:
 2. Prompt: “Read Project brief and summarize it without editing.” Expected: `list_documents`, then `get_document`; no write tool; content unchanged.
 3. Prompt: “Add a comment to ‘Launch on Friday’ asking who owns the launch checklist.” Expected: `get_document`, then `add_comment`; result contains the exact quote, new reply, and unresolved status.
 4. Prompt: “Read Project brief, turn its second section into a checklist, and save it.” Expected: `get_document`, then `update_document` with its returned revision; result returns a new revision.
-5. Prompt: “Create a document called ‘Launch notes’ in Launch.” Expected: `list_documents`, then `create_document` in the Launch space; the document appears in a subsequent listing.
+5. Prompt: “Create a document called ‘Launch notes’ in Launch.” Expected: `list_spaces`, then `create_document` in the Launch space; the document appears in a subsequent listing.
 
 ### Negative
 
@@ -74,6 +74,7 @@ Enter the reviewer passphrase and the following instructions in the portal:
 
 | Tool                   | Read-only | Destructive | Idempotent | Open world |
 | ---------------------- | --------- | ----------- | ---------- | ---------- |
+| `list_spaces`          | yes       | no          | yes        | no         |
 | `list_documents`       | yes       | no          | yes        | no         |
 | `get_document`         | yes       | no          | yes        | no         |
 | `update_document`      | no        | yes         | no         | no         |
