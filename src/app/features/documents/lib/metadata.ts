@@ -2,7 +2,11 @@ import { readDocumentText } from "@/app/features/documents/lib/document-text"
 import { co } from "jazz-tools"
 import { Document } from "./schema"
 import { getDocumentTitle, isDocumentPinned } from "./title"
-import { getPath, getTags } from "@/app/features/editor/lib/frontmatter"
+import {
+	findFrontmatterBlock,
+	getPath,
+	getTags,
+} from "@/app/features/editor/lib/frontmatter"
 import { getPresentationMode } from "@/app/features/presentation/lib/presentation"
 
 export {
@@ -39,14 +43,7 @@ function extractDocumentMetadata(content: string) {
 }
 
 function getMetadataSource(content: string) {
-	let position = 0
-	if (content.startsWith("---\n")) {
-		let closingMarker = content.indexOf("\n---", 4)
-		if (closingMarker < 0) return content
-		position = content.indexOf("\n", closingMarker + 4)
-		if (position < 0) return content
-		position++
-	}
+	let position = findFrontmatterBlock(content)?.end ?? 0
 
 	while (position < content.length) {
 		let lineEnd = content.indexOf("\n", position)

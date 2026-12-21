@@ -1,6 +1,7 @@
 import { EditorState } from "@codemirror/state"
 
 export {
+	findFrontmatterBlock,
 	getPath,
 	getTags,
 	parseFrontmatter,
@@ -25,9 +26,9 @@ export type { Frontmatter }
 interface Frontmatter {
 	title?: string
 	pinned?: boolean
-	tags?: string
+	tags?: string | string[]
 	path?: string
-	[key: string]: string | boolean | undefined
+	[key: string]: string | string[] | boolean | undefined
 }
 
 type FrontmatterBlock = {
@@ -53,7 +54,9 @@ function parseFrontmatter(content: string): {
 	let foundField = false
 	let rootIndent = getFrontmatterRootIndent(block.yaml)
 
-	for (let line of block.yaml.split(/\r?\n/)) {
+	let lines = block.yaml.split(/\r?\n/)
+	for (let index = 0; index < lines.length; index++) {
+		let line = lines[index]
 		let colonIdx = line.indexOf(":")
 		if (colonIdx === -1) continue
 		let rawKey = line.slice(0, colonIdx)
@@ -62,12 +65,24 @@ function parseFrontmatter(content: string): {
 		if (!key || indentation !== rootIndent) continue
 		foundField = true
 		let value = line.slice(colonIdx + 1).trim()
+		if (key === "tags") {
+			let end = getSequenceEnd(lines, index)
+			if (end > index || value.startsWith("[")) {
+				let source =
+					end > index ? lines.slice(index + 1, end + 1).join("\n") : value
+				frontmatter.tags = parseTagSequence(source) ?? value
+				index = end
+				continue
+			}
+		}
 		if (value.startsWith('"') && value.endsWith('"')) {
 			value = value.slice(1, -1)
 		} else if (value.startsWith("'") && value.endsWith("'")) {
 			value = value.slice(1, -1)
 		}
-		if (value === "true") {
+		if (key === "tags") {
+			frontmatter.tags = value
+		} else if (value === "true") {
 			frontmatter[key] = true
 		} else if (value === "false") {
 			frontmatter[key] = false
@@ -91,8 +106,8 @@ function togglePinned(content: string): string {
 function getTags(content: string): string[] {
 	let { frontmatter } = parseFrontmatter(content)
 	if (!frontmatter?.tags) return []
-	return frontmatter.tags
-		.split(",")
+	let tags = frontmatter.tags
+	return (Array.isArray(tags) ? tags : tags.split(","))
 		.map(t => t.trim())
 		.filter(Boolean)
 }
@@ -110,7 +125,10 @@ function addTag(content: string, tag: string): string {
 
 	if (existingTags.includes(tag)) return content
 
-	let newTags = [...existingTags, tag].join(", ")
+	let tags = [...existingTags, tag]
+	let newTags = tags.some(item => item.includes(","))
+		? JSON.stringify(tags)
+		: tags.join(", ")
 
 	return setFrontmatterField(content, "tags", newTags)
 }
@@ -229,13 +247,16 @@ function getFrontmatterFieldValueRange(
 	if (!block) return null
 	let rootIndent = getFrontmatterRootIndent(block.yaml) ?? ""
 	let offset = block.yamlStart
-	for (let line of block.yaml.split(/\r?\n/)) {
+	let lines = block.yaml.split(/\r?\n/)
+	for (let [index, line] of lines.entries()) {
 		let colonIndex = line.indexOf(":")
 		let rawKey = colonIndex < 0 ? "" : line.slice(0, colonIndex)
 		if (rawKey === `${rootIndent}${key}`) {
 			let valueStart = colonIndex + 1
 			while (line[valueStart] === " " || line[valueStart] === "\t") valueStart++
-			return { from: offset + valueStart, to: offset + line.length }
+			let end = getSequenceEnd(lines, index)
+			let length = lines.slice(index, end + 1).join(block.newline).length
+			return { from: offset + valueStart, to: offset + length }
 		}
 		offset += line.length + block.newline.length
 	}
@@ -277,11 +298,13 @@ function setFrontmatterField(
 		lines.unshift(`${rootIndent}${key}: ${value}`)
 	} else {
 		let fieldIndex = fieldIndexes[fieldIndexes.length - 1] ?? 0
-		if (value) lines[fieldIndex] = `${rootIndent}${key}: ${value}`
-		for (let index = fieldIndexes.length - 1; index >= 0; index--) {
-			let duplicateIndex = fieldIndexes[index]
-			if (value && duplicateIndex === fieldIndex) continue
-			if (duplicateIndex !== undefined) lines.splice(duplicateIndex, 1)
+		for (let index of fieldIndexes.reverse()) {
+			let count = getSequenceEnd(lines, index) - index + 1
+			if (value && index === fieldIndex) {
+				lines.splice(index, count, `${rootIndent}${key}: ${value}`)
+			} else {
+				lines.splice(index, count)
+			}
 		}
 	}
 
@@ -309,6 +332,116 @@ function findFrontmatterBlock(content: string): FrontmatterBlock | null {
 		newline: opening[1],
 		closingNewline: closing[1],
 	}
+}
+
+function getSequenceEnd(lines: string[], index: number) {
+	if (!/^[^:]+:\s*(?:#.*)?$/.test(lines[index])) return index
+	let end = index
+	for (let i = index + 1; i < lines.length; i++) {
+		let line = lines[i].trimStart()
+		if (!line || line.startsWith("#")) continue
+		if (!/^-(?:\s|$)/.test(line)) break
+		end = i
+	}
+	return end
+}
+
+function parseTagSequence(source: string): string[] | null {
+	let trimmed = source.trim()
+	if (trimmed.startsWith("[")) return parseFlowTagSequence(trimmed)
+	return parseBlockTagSequence(source)
+}
+
+function parseFlowTagSequence(source: string): string[] | null {
+	let tags: string[] = []
+	let index = 1
+	while (index < source.length) {
+		while (index < source.length && /[ \t]/.test(source[index])) index++
+		if (source[index] === "]") {
+			let trailing = source.slice(index + 1).trim()
+			return !trailing || trailing.startsWith("#") ? tags : null
+		}
+		if (source[index] === '"' || source[index] === "'") {
+			let parsed = readQuotedScalar(source, index)
+			if (!parsed) return null
+			tags.push(parsed.value)
+			index = parsed.nextIndex
+			while (index < source.length && /[ \t]/.test(source[index])) index++
+			if (source[index] === ",") {
+				index++
+				continue
+			}
+			if (source[index] === "]") continue
+			return null
+		}
+		let start = index
+		while (
+			index < source.length &&
+			source[index] !== "," &&
+			source[index] !== "]"
+		) {
+			if (source[index] === "[" || source[index] === "{") return null
+			index++
+		}
+		if (index >= source.length) return null
+		let raw = source.slice(start, index).trim()
+		if (raw) tags.push(raw)
+		if (source[index] === ",") index++
+	}
+	return null
+}
+
+function parseBlockTagSequence(source: string): string[] | null {
+	let tags: string[] = []
+	for (let rawLine of source.split(/\r?\n/)) {
+		let line = rawLine.trimStart()
+		if (!line || line.startsWith("#")) continue
+		if (!/^-(?:\s|$)/.test(line)) return null
+		let value = line.slice(1).trim()
+		if (!value) continue
+		if (value.startsWith('"') || value.startsWith("'")) {
+			let parsed = readQuotedScalar(value, 0)
+			if (!parsed) return null
+			let trailing = value.slice(parsed.nextIndex).trim()
+			if (trailing && !trailing.startsWith("#")) return null
+			tags.push(parsed.value)
+			continue
+		}
+		let cleaned = value.replace(/[ \t]+#.*$/, "").trim()
+		if (cleaned) tags.push(cleaned)
+	}
+	return tags
+}
+
+function readQuotedScalar(
+	source: string,
+	start: number,
+): { value: string; nextIndex: number } | null {
+	let quote = source[start]
+	let value = ""
+	for (let index = start + 1; index < source.length; index++) {
+		let char = source[index]
+		if (quote === "'" && char === "'") {
+			if (source[index + 1] === "'") {
+				value += "'"
+				index++
+				continue
+			}
+			return { value, nextIndex: index + 1 }
+		}
+		if (quote === '"' && char === "\\") {
+			let next = source[index + 1]
+			if (next === undefined) return null
+			if (next === "n") value += "\n"
+			else if (next === "t") value += "\t"
+			else value += next
+			index++
+			continue
+		}
+		if (char === quote) return { value, nextIndex: index + 1 }
+		value += char
+	}
+	return null
 }
 
 function getFrontmatterRootIndent(yaml: string): string | null {
