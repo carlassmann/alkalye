@@ -172,7 +172,7 @@ function makeAddTag(
 				return
 			}
 
-			if (!frontmatter.tags) {
+			if (frontmatter.tags === undefined) {
 				let insertion = getFrontmatterInsertion(content)
 				if (!insertion) return
 				let insertPos = insertion.position
@@ -197,7 +197,12 @@ function makeAddTag(
 				let existingTags = content
 					.slice(tagsRange.from, tagsRange.to)
 					.replace(/[,\s]+$/, "")
-				let newTags = existingTags ? `${existingTags}, ${tag}` : tag
+				let newTags = Array.isArray(frontmatter.tags)
+					? JSON.stringify([...frontmatter.tags, tag])
+					: existingTags
+						? `${existingTags}, ${tag}`
+						: tag
+				if (content[tagsRange.from - 1] === ":") newTags = " " + newTags
 				view.dispatch({
 					changes: { from: tagsRange.from, to: tagsRange.to, insert: newTags },
 				})
@@ -206,7 +211,7 @@ function makeAddTag(
 					view.dispatch({
 						effects: unfoldEffect.of({ from: range.from, to: range.to }),
 					})
-				let tagStart = tagsRange.from + newTags.length - tag.length
+				let tagStart = tagsRange.from + newTags.lastIndexOf(tag)
 				let tagEnd = tagStart + tag.length
 				view.dispatch({ selection: { anchor: tagStart, head: tagEnd } })
 				view.focus()

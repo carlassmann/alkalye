@@ -1,3 +1,4 @@
+import type { co } from "jazz-tools"
 import { Client } from "@modelcontextprotocol/client"
 import { InMemoryTransport } from "@modelcontextprotocol/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -116,6 +117,66 @@ describe("Alkalye MCP tool catalog", () => {
 		}
 	})
 
+	it.each([
+		["title: Draft\ntags: [ai, 'my tag']", "# Body"],
+		['tags:\n  - ai\n  - "my tag"', "# Draft"],
+	])(
+		"syncs cached metadata on update and rename with %s",
+		async (fields, heading) => {
+			await setupJazzTestSync()
+			let account = await createJazzTestAccount({
+				isCurrentActiveAccount: true,
+				AccountSchema: UserAccount,
+			})
+			let document = await createPersonalDocument(account, "# Original")
+			let documentId = document.$jazz.id
+			let client = await connectClient(account)
+			let read = await client.callTool({
+				name: "get_document",
+				arguments: { documentId },
+			})
+			let revision = z.object({ revision: z.string() })
+			let content = `---\n${fields}\npath: Work\npinned: true\nmode: presentation\n---\n${heading}\nBody`
+			let updated = await client.callTool({
+				name: "update_document",
+				arguments: {
+					documentId,
+					content,
+					expectedRevision: revision.parse(read.structuredContent).revision,
+				},
+			})
+			expect(updated.isError).not.toBe(true)
+			expectMetadata("Draft")
+
+			document.$jazz.set("tags", ["stale"])
+			document.$jazz.set("path", "Old")
+			document.$jazz.set("metadataUpdatedAt", new Date(0))
+			let renamed = await client.callTool({
+				name: "rename_document",
+				arguments: {
+					documentId,
+					title: "Final",
+					expectedRevision: revision.parse(updated.structuredContent).revision,
+				},
+			})
+			expect(renamed.isError).not.toBe(true)
+			expect(document.content.toString()).toBe(
+				content.replace("Draft", "Final"),
+			)
+			expectMetadata("Final")
+
+			function expectMetadata(title: string) {
+				expect(document.title).toBe(title)
+				expect(document.path).toBe("Work")
+				expect(document.tags).toEqual(["ai", "my tag"])
+				expect(document.pinned).toBe(true)
+				expect(document.isPresentation).toBe(true)
+				expect(document.metadataUpdatedAt).toEqual(document.updatedAt)
+				expect(document.contentUpdatedAt).toEqual(document.updatedAt)
+			}
+		},
+	)
+
 	it("uses the user’s Jazz permissions, hides archived documents, and creates personally", async () => {
 		await setupJazzTestSync()
 		let account = await createJazzTestAccount({
@@ -139,27 +200,7 @@ describe("Alkalye MCP tool catalog", () => {
 			resolve: { documents: { $each: { content: true } } },
 		})
 		loadedSpace.documents.$jazz.push(spaceDocument)
-		jazzMocks.runWithUserAccount.mockImplementation(
-			async (
-				_syncServer: string,
-				_credentials: unknown,
-				operation: (agent: {
-					account: typeof account
-					close(): Promise<void>
-				}) => Promise<unknown>,
-			) => operation({ account, async close() {} }),
-		)
-		let { createAlkalyeServer } = await import("./server")
-		let server = createAlkalyeServer("credential")
-		let client = new Client({ name: "integration-qa", version: "1.0.0" })
-		let [clientTransport, serverTransport] =
-			InMemoryTransport.createLinkedPair()
-		await server.connect(serverTransport)
-		await client.connect(clientTransport)
-		closeConnections = async () => {
-			await client.close()
-			await server.close()
-		}
+		let client = await connectClient(account)
 
 		let listed = await client.callTool({
 			name: "list_documents",
@@ -323,3 +364,28 @@ describe("Alkalye MCP tool catalog", () => {
 		setActiveAccount(account)
 	})
 })
+
+async function connectClient(account: co.loaded<typeof UserAccount>) {
+	jazzMocks.runWithUserAccount.mockImplementation(
+		async (
+			_syncServer: string,
+			_credentials: unknown,
+			operation: (agent: {
+				account: typeof account
+				close(): Promise<void>
+			}) => Promise<unknown>,
+		) => operation({ account, async close() {} }),
+	)
+	let { createAlkalyeServer } = await import("./server")
+	let server = createAlkalyeServer("credential")
+	let client = new Client({ name: "integration-qa", version: "1.0.0" })
+	let [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+	await server.connect(serverTransport)
+	await client.connect(clientTransport)
+	closeConnections = async () => {
+		await client.close()
+		await server.close()
+	}
+
+	return client
+}

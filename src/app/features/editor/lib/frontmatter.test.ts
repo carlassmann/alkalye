@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest"
+import { extractDocumentMetadata } from "@/app/features/documents/lib/metadata"
 import { EditorState } from "@codemirror/state"
 import {
 	parseFrontmatter,
+	setFrontmatterField,
 	getBacklinks,
 	setBacklinks,
 	addBacklink,
@@ -62,6 +64,83 @@ archived: false
 		expect(frontmatter?.pinned).toBe(true)
 		expect(frontmatter?.archived).toBe(false)
 	})
+})
+
+describe("YAML tags", () => {
+	it.each([
+		["ai, notes", ["ai", "notes"]],
+		['"ai, notes"', ["ai", "notes"]],
+		["[ai, notes]", ["ai", "notes"]],
+		[`["ai", 'my tag']`, ["ai", "my tag"]],
+		[
+			`["one, two", 'it''s here', true, 001]`,
+			["one, two", "it's here", "true", "001"],
+		],
+		["[]", []],
+		['\n  - ai\n  - "my tag"', ["ai", "my tag"]],
+		["\n  - ai # comment\n\n  - 'my tag'", ["ai", "my tag"]],
+	])("reads tags from %s", (value, expected) => {
+		let content = `---\ntags: ${value}\npath: Work\n---\nBody`
+		expect(getTags(content)).toEqual(expected)
+		expect(getPath(content)).toBe("Work")
+	})
+
+	it.each([" [ai, 'my tag']", '\n  - ai\n  - "my tag"'])(
+		"adds a tag to %s without leaving list items behind",
+		value => {
+			let content = `---\ntags:${value}\ntitle: Doc\n---\nBody`
+			expect(addTag(content, "ai")).toBe(content)
+			expect(addTag(content, "notes")).toBe(
+				"---\ntags: ai, my tag, notes\ntitle: Doc\n---\nBody",
+			)
+		},
+	)
+
+	it("preserves commas in quoted items when adding a tag", () => {
+		let content = '---\ntags: ["a, b"]\n---'
+		expect(getTags(addTag(content, "c"))).toEqual(["a, b", "c"])
+	})
+
+	it("replaces or removes all duplicate list fields and keeps adjacent fields", () => {
+		let content =
+			"---\ntags:\n  - old\npath: Work\ntags:\n  - ai\n  - notes\npinned: true\n---\nBody"
+		expect(setFrontmatterField(content, "tags", "new")).toBe(
+			"---\npath: Work\ntags: new\npinned: true\n---\nBody",
+		)
+		expect(setFrontmatterField(content, "tags", null)).toBe(
+			"---\npath: Work\npinned: true\n---\nBody",
+		)
+	})
+
+	it("includes all list items in the editable range", () => {
+		let content = "---\ntags:\n  - ai\n  - notes\n---\nBody"
+		let range = getFrontmatterFieldValueRange(content, "tags")
+		expect(content.slice(range?.from, range?.to)).toBe("\n  - ai\n  - notes")
+		expect(setFrontmatterField(content, "tags", null)).toBe("Body")
+	})
+
+	it.each(["\n", "\r\n"])(
+		"extracts metadata through the end of a tags block with %j",
+		newline => {
+			let content = [
+				"---",
+				"tags:",
+				"  - ai",
+				'  - "my tag"',
+				"path: Work",
+				"pinned: true",
+				"---",
+				"# Notes",
+				"Body",
+			].join(newline)
+			expect(extractDocumentMetadata(content)).toMatchObject({
+				title: "Notes",
+				path: "Work",
+				pinned: true,
+				tags: ["ai", "my tag"],
+			})
+		},
+	)
 })
 
 describe("getBacklinks", () => {

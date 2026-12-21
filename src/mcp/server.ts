@@ -6,6 +6,7 @@ import {
 	deletePersonalDocument,
 	getDocumentTitle,
 	replaceDocumentContent,
+	syncDocumentMetadata,
 } from "@/app/features/documents"
 import { createSpaceDocument, Space } from "@/schema"
 import {
@@ -218,6 +219,7 @@ function createAlkalyeServer(credential: string | undefined) {
 					return toolError("Document is being edited. Try again shortly.")
 				}
 				document.$jazz.set("updatedAt", new Date())
+				syncDocumentMetadata(document)
 				await sync()
 				return toolResult({
 					documentId,
@@ -334,6 +336,7 @@ function createAlkalyeServer(credential: string | undefined) {
 					return toolError("Document is being edited. Try again shortly.")
 				}
 				document.$jazz.set("updatedAt", new Date())
+				syncDocumentMetadata(document)
 				await sync()
 				return toolResult({
 					documentId,
