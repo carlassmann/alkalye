@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test } from "vitest"
-import { co } from "jazz-tools"
 import { createJazzTestAccount, setupJazzTestSync } from "jazz-tools/testing"
-import { createPersonalDocument } from "@/app/features/documents"
+import {
+	applyInitialDocumentMetadata,
+	createPersonalDocument,
+} from "@/app/features/documents"
 import {
 	applyContentDiffWithCommentAnchors,
 	createCommentThread,
@@ -11,15 +13,18 @@ import {
 	getContentAtEdit,
 	getEditHistory,
 } from "@/app/features/time-machine/lib/time-machine"
-import { Document, UserAccount } from "@/schema"
+import { createSpace, Document, UserAccount } from "@/schema"
 import {
 	compactCliDocument,
+	moveCliDocument,
 	replaceCliDocumentContent,
 	summarizeDoc,
 } from "@/cli/runtime"
 
 describe("CLI document loading", () => {
-	let account: co.loaded<typeof UserAccount>
+	let account: Awaited<
+		ReturnType<typeof createJazzTestAccount<typeof UserAccount>>
+	>
 
 	beforeEach(async () => {
 		await setupJazzTestSync()
@@ -33,6 +38,48 @@ describe("CLI document loading", () => {
 		let doc = await createPersonalDocument(account, "# Fast title\n\nBody")
 
 		expect(summarizeDoc(doc).title).toBe("Fast title")
+	})
+
+	test("moves a tagged document between folders and scopes independently or together", async () => {
+		let content = applyInitialDocumentMetadata(
+			"---\ntitle: Notes\ntags: a\n---\n\nBody",
+			"/Work/",
+			["a", " b ", ""],
+		)
+		let doc = await createPersonalDocument(account, content)
+		expect(doc.tags).toEqual(["a", "b"])
+		expect(doc.path).toBe("Work")
+		let loaded = await account.$jazz.ensureLoaded({
+			resolve: {
+				profile: true,
+				root: {
+					documents: true,
+					inactiveDocuments: true,
+					spaces: { $each: { documents: true, $onError: "catch" } },
+				},
+			},
+		})
+		let space = createSpace("Team", loaded.root)
+		let spaceId = space.$jazz.id
+		let id = doc.$jazz.id
+		await moveCliDocument(
+			loaded,
+			id,
+			{ kind: "space", spaceId },
+			"/Shared/Notes/",
+		)
+		expect(doc.spaceId).toBe(spaceId)
+		expect(doc.path).toBe("Shared/Notes")
+		await moveCliDocument(loaded, id, undefined, "Drafts")
+		expect(doc.spaceId).toBe(spaceId)
+		await moveCliDocument(loaded, id, { kind: "personal" }, undefined)
+		expect(doc.spaceId).toBeUndefined()
+		expect(doc.path).toBe("Drafts")
+		await moveCliDocument(loaded, id, undefined, null)
+		expect(doc.path).toBeUndefined()
+		expect(doc.content.toString()).toBe(
+			"---\ntitle: Notes\ntags: a, b\n---\n\nBody",
+		)
 	})
 
 	test("compacts content written through the CLI", async () => {

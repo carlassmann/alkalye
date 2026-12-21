@@ -39,7 +39,17 @@ describe("help", () => {
 		expect(result.stdout).toMatch(/--content/)
 		expect(result.stdout).toMatch(/--stdin/)
 		expect(result.stdout).toMatch(/--scope/)
+		expect(result.stdout).toContain("--path <folder>")
+		expect(result.stdout).toContain("--tags <csv>")
 		expect(result.stdout).not.toMatch(/\[0;1m/) // no ANSI from Effect
+	})
+
+	test("prints folder and scope options for doc move", async () => {
+		let result = await runCli(["doc", "move", "--help"])
+		expect(result.exitCode).toBe(0)
+		expect(result.stdout).toContain("--scope")
+		expect(result.stdout).toContain("--path <folder>")
+		expect(result.stdout).toContain("--root")
 	})
 
 	test("prints leaf command help for doc rename", async () => {
@@ -104,6 +114,24 @@ describe("help", () => {
 })
 
 describe("errors", () => {
+	test.each([
+		{ args: ["move", "co_doc"], message: "Provide --scope, --path, or --root" },
+		{
+			args: ["move", "co_doc", "--root", "--path", "Work"],
+			message: "Use either --path or --root",
+		},
+		{
+			args: ["create", "--path", "Work", "--tags", "a,b"],
+			message: "Provide one of --content, --content-file, --stdin",
+		},
+	])("rejects invalid doc arguments $args", async ({ args, message }) => {
+		let result = await runCli(["doc", ...args], {
+			ALKALYE_SYNC_PEER: "ws://localhost",
+		})
+		expect(result.exitCode).toBe(2)
+		expect(result.stderr).toContain(message)
+	})
+
 	test("reports logged out whoami cleanly", async () => {
 		let result = await runCli(["auth", "whoami"], {
 			ALKALYE_SYNC_PEER: "ws://localhost",

@@ -2,6 +2,7 @@ import { Command, Options } from "@effect/cli"
 import { version as packageVersion } from "@/cli/version"
 import { descriptions } from "@/cli/help"
 import {
+	applyInitialDocumentMetadata,
 	createPersonalDocument,
 	deletePersonalDocument,
 	permanentlyDeletePersonalDocument,
@@ -39,7 +40,6 @@ import {
 	revokeSpaceInvite,
 } from "@/app/features/spaces"
 import { getDocumentTitle } from "@/app/features/documents"
-import { moveDocumentToSpace } from "@/app/features/documents"
 import {
 	buildDocumentPublicLink,
 	buildSpacePublicLink,
@@ -66,6 +66,9 @@ import {
 	passphraseStdinOption,
 	roleOption,
 	scopeOption,
+	pathOption,
+	tagsOption,
+	rootOption,
 	spaceIdArg,
 	spaceRoleOption,
 	staleOkOption,
@@ -91,6 +94,7 @@ import {
 	getOptionString,
 	inspectInvite,
 	listDocs,
+	moveCliDocument,
 	loadAccount,
 	loadDocumentContent,
 	loadDocumentForMutation,
@@ -371,6 +375,8 @@ let docCreate = Command.make(
 	{
 		...globalOptions,
 		scope: scopeOption,
+		path: pathOption,
+		tags: tagsOption,
 		content: contentOption,
 		contentFile: contentFileOption,
 		stdin: stdinOption,
@@ -382,6 +388,11 @@ let docCreate = Command.make(
 				args.content,
 				args.contentFile,
 				args.stdin,
+			)
+			content = applyInitialDocumentMetadata(
+				content,
+				getOptionString(args.path),
+				getOptionString(args.tags)?.split(","),
 			)
 			let jazz = await createAuthenticatedJazz(config)
 			let account = await loadAccount(jazz, config.timeoutMs)
@@ -473,34 +484,32 @@ let docMove = Command.make(
 	{
 		...globalOptions,
 		docId: docIdArg,
-		scope: Options.text("scope").pipe(
-			Options.withDescription("Destination: personal or space:<id>."),
-		),
+		scope: scopeOption,
+		path: pathOption,
+		root: rootOption,
 	},
 	args =>
 		runCommand("doc.move", args, async config => {
+			let scope = getOptionString(args.scope)
+			let path = getOptionString(args.path)
+			if (scope === undefined && path === undefined && !args.root)
+				throw new CliUsageError({
+					message: "Provide --scope, --path, or --root",
+				})
+			if (path !== undefined && args.root)
+				throw new CliUsageError({ message: "Use either --path or --root" })
+			let destination = scope === undefined ? undefined : parseDocScope(scope)
 			let jazz = await createAuthenticatedJazz(config)
 			let account = await loadAccount(jazz, config.timeoutMs)
-			let located = await findDocument(account, args.docId)
-			let nextScope = parseDocScope(args.scope)
-			await moveDocumentToSpace({
-				doc: located.doc,
-				destination:
-					nextScope.kind === "personal"
-						? null
-						: {
-								id: nextScope.spaceId,
-								name: findSpace(account, nextScope.spaceId).name,
-							},
-				currentSpaceId: located.space?.$jazz.id,
-				me: account,
-			})
+			let doc = await moveCliDocument(
+				account,
+				args.docId,
+				destination,
+				args.root ? null : path,
+			)
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return summarizeDoc(
-				located.doc,
-				nextScope.kind === "space" ? nextScope.spaceId : undefined,
-			)
+			return summarizeDoc(doc)
 		}),
 )
 

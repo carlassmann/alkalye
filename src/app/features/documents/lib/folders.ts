@@ -1,13 +1,18 @@
 import { co } from "jazz-tools"
 import { Document } from "@/schema"
-import { getPath, parseFrontmatter } from "@/app/features/editor"
-import { applyContentDiffLoadingCommentAnchors } from "@/app/features/comments"
-import { canEdit } from "@/app/features/sharing"
+import {
+	addTag,
+	getPath,
+	setFrontmatterField,
+} from "@/app/features/editor/lib/frontmatter"
+import { applyContentDiffLoadingCommentAnchors } from "@/app/features/comments/lib/comments"
+import { canEdit } from "@/app/features/sharing/lib/document-sharing"
 import { tryCatch } from "@/app/lib/try-catch"
 import { syncDocumentMetadata } from "./metadata"
 
 export type { BatchResult }
 export {
+	applyInitialDocumentMetadata,
 	makeFolderDocumentContent,
 	applyFolderPathToContent,
 	moveDocumentToFolder,
@@ -20,32 +25,25 @@ function makeFolderDocumentContent(path: string): string {
 	return `---\ntitle: Untitled\npath: ${path}\n---\n\n`
 }
 
+function applyInitialDocumentMetadata(
+	content: string,
+	path?: string,
+	tags?: string[],
+): string {
+	if (path !== undefined) content = applyFolderPathToContent(content, path)
+	for (let tag of tags ?? []) {
+		if (tag.trim()) content = addTag(content, tag.trim())
+	}
+	return content
+}
+
 function applyFolderPathToContent(
 	content: string,
 	newPath: string | null,
 ): string {
-	let { frontmatter } = parseFrontmatter(content)
-	let currentPath = getPath(content)
-
-	if (currentPath === newPath) return content
-	if (!frontmatter) {
-		if (!newPath) return content
-		return `---\npath: ${newPath}\n---\n\n${content}`
-	}
-	if (currentPath && !newPath) {
-		return content.replace(
-			/^(---\r?\n[\s\S]*?)path:\s*[^\r\n]*\r?\n([\s\S]*?---)/,
-			"$1$2",
-		)
-	}
-	if (currentPath && newPath) {
-		return content.replace(
-			/^(---\r?\n[\s\S]*?)path:\s*[^\r\n]*/,
-			`$1path: ${newPath}`,
-		)
-	}
-	if (!newPath) return content
-	return content.replace(/^(---\r?\n)/, `$1path: ${newPath}\n`)
+	let path = newPath?.trim().replace(/^\/+|\/+$/g, "") || null
+	if (getPath(content) === path) return content
+	return setFrontmatterField(content, "path", path)
 }
 
 async function moveDocumentToFolder(

@@ -21,6 +21,11 @@ export {
 } from "./lib/documents"
 export type { PersonalDocumentOperation } from "./lib/documents"
 
+export {
+	applyInitialDocumentMetadata,
+	applyFolderPathToContent,
+	moveDocumentToFolder,
+} from "./lib/folders"
 export { moveDocumentToSpace } from "./lib/document-move"
 export type {
 	MoveDocumentDestination,

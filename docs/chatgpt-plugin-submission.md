@@ -20,7 +20,7 @@
 
 **Long description**
 
-Use Alkalye from ChatGPT to find, read, create, edit, rename, and archive documents; work with comments; and rename spaces. Authorizing connects the hosted MCP server to your own Jazz account. ChatGPT has your existing permissions. The server receives your account key and can decrypt content as you. Disconnect clients from Alkalye Settings. Changes retain normal synchronization and revision-conflict protection.
+Use Alkalye from ChatGPT to find, read, create, edit, move, rename, and archive documents. You can also work with comments and create or rename spaces. Authorizing connects the hosted MCP server to your own Jazz account. ChatGPT has your existing permissions. The server receives your account key and can decrypt content as you. Disconnect clients from Alkalye Settings. Changes retain normal synchronization and revision-conflict protection.
 
 **Release notes**
 
@@ -78,12 +78,14 @@ Enter the reviewer passphrase and the following instructions in the portal:
 | `get_document`         | yes       | no          | yes        | no         |
 | `update_document`      | no        | yes         | no         | no         |
 | `create_document`      | no        | no          | no         | no         |
+| `move_document`        | no        | no          | no         | no         |
 | `rename_document`      | no        | no          | no         | no         |
 | `archive_document`     | no        | yes         | no         | no         |
 | `list_comments`        | yes       | no          | yes        | no         |
 | `add_comment`          | no        | no          | no         | no         |
 | `reply_to_comment`     | no        | no          | no         | no         |
 | `set_comment_resolved` | no        | no          | no         | no         |
+| `create_space`         | no        | no          | no         | no         |
 | `rename_space`         | no        | no          | no         | no         |
 
 Every tool has a title, model-facing description, exact input/output schema, OAuth security metadata, and safety annotations. `archive_document` is recoverable but marked destructive because it removes the item from normal views. `update_document` is marked destructive because it replaces document content.

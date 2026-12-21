@@ -114,7 +114,7 @@ printf "# Meeting Notes\n\nAction items here." | alkalye doc create --stdin
 alkalye doc create --content "# Quick Note\nSome text"
 
 # Create from a file
-alkalye doc create --content-file draft.md
+alkalye doc create --content-file draft.md --path Work/Notes --tags draft,review
 
 # Create in a space
 alkalye doc create --stdin --scope space:<space-id> < doc.md
@@ -144,7 +144,12 @@ cat updated.md | alkalye doc update <doc-id> --stdin
 # Rename
 alkalye doc rename <doc-id> --title "New Title"
 
-# Move between personal and space
+# Change folders within the current scope. Use --root to clear the folder.
+alkalye doc move <doc-id> --path Work/Notes
+alkalye doc move <doc-id> --root
+
+# Changing scope keeps the folder unless you also pass --path or --root.
+alkalye doc move <doc-id> --scope space:<space-id> --path Work
 alkalye doc move <doc-id> --scope space:<space-id>
 alkalye doc move <doc-id> --scope personal
 

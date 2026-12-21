@@ -8,8 +8,11 @@ import { createPersonalDocument } from "@/app/features/documents"
 import { getDocumentTitle } from "@/app/features/documents"
 import { compactDocumentContent } from "@/app/features/documents/lib/document-generations"
 import { replaceDocumentContent } from "@/app/features/documents"
-import { moveDocumentToSpace } from "@/app/features/documents"
-import { parseInviteLink } from "@/app/features/sharing"
+import {
+	moveDocumentToFolder,
+	moveDocumentToSpace,
+} from "@/app/features/documents"
+import { canEdit, parseInviteLink } from "@/app/features/sharing"
 import { parseSpaceInviteLink } from "@/app/features/spaces"
 import { resolveCliConfig } from "@/cli/config"
 import type { CliConfig } from "@/cli/config"
@@ -27,7 +30,7 @@ import {
 import { createAuthenticatedJazz } from "@/cli/jazz"
 import type { GlobalArgs } from "@/cli/options"
 import { printData, printError } from "@/cli/output"
-import { interpretEscapes, parseScope } from "@/cli/parse"
+import { interpretEscapes, type parseDocScope, parseScope } from "@/cli/parse"
 import { Document } from "@/schema"
 
 export {
@@ -35,6 +38,7 @@ export {
 	loadAccount,
 	listDocs,
 	findDocument,
+	moveCliDocument,
 	compactCliDocument,
 	replaceCliDocumentContent,
 	loadDocumentContent,
@@ -188,6 +192,37 @@ async function findDocument(account: LoadedAccount, docId: string) {
 		}
 	}
 	throw new NotFoundError({ message: `Document not found: ${docId}` })
+}
+
+async function moveCliDocument(
+	account: LoadedAccount,
+	docId: string,
+	scope: ReturnType<typeof parseDocScope> | undefined,
+	path: string | null | undefined,
+) {
+	let located = await findDocument(account, docId)
+	if (path !== undefined && !canEdit(located.doc))
+		throw new PermissionError({ message: "Document is read-only" })
+	let currentSpaceId = located.space?.$jazz.id
+	let targetId = scope?.kind === "space" ? scope.spaceId : undefined
+	if (scope && targetId !== currentSpaceId) {
+		if (located.doc.$jazz.owner.myRole() !== "admin")
+			throw new PermissionError({
+				message: "Moving between spaces requires document admin access",
+			})
+		let target = targetId ? findSpace(account, targetId) : null
+		let role = target?.$jazz.owner.myRole()
+		if (target && role !== "admin" && role !== "manager" && role !== "writer")
+			throw new PermissionError({ message: "Destination space is read-only" })
+		await moveDocumentToSpace({
+			doc: located.doc,
+			currentSpaceId,
+			destination: target ? { id: target.$jazz.id, name: target.name } : null,
+			me: account,
+		})
+	}
+	if (path !== undefined) await moveDocumentToFolder(located.doc, path)
+	return located.doc
 }
 
 async function compactCliDocument(
