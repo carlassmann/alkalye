@@ -4,6 +4,7 @@ import { z } from "zod"
 import {
 	createPersonalDocument,
 	deletePersonalDocument,
+	extractDocumentMetadata,
 	getDocumentTitle,
 	replaceDocumentContent,
 } from "@/app/features/documents"
@@ -27,6 +28,10 @@ export { createAlkalyeServer, mcpHandler }
 let documentSummarySchema = z.object({
 	documentId: z.string(),
 	spaceId: z.string().optional(),
+	spaceName: z.string().optional(),
+	path: z.string().nullable(),
+	tags: z.array(z.string()),
+	pinned: z.boolean(),
 	title: z.string(),
 	updatedAt: z.string(),
 	revision: z.string(),
@@ -120,7 +125,7 @@ function createAlkalyeServer(credential: string | undefined) {
 					document?.$isLoaded &&
 					!document.deletedAt &&
 					(!document.spaceId || !sharedSpaceIds.has(document.spaceId))
-						? [documentSummary(document, undefined)]
+						? [documentSummary(document)]
 						: [],
 				)
 				let spaces = (loaded.root.spaces ?? []).flatMap(space =>
@@ -131,7 +136,7 @@ function createAlkalyeServer(credential: string | undefined) {
 									name: space.name,
 									documents: space.documents.flatMap(document =>
 										document?.$isLoaded && !document.deletedAt
-											? [documentSummary(document, space.$jazz.id)]
+											? [documentSummary(document, space)]
 											: [],
 									),
 								},
@@ -149,15 +154,7 @@ function createAlkalyeServer(credential: string | undefined) {
 			description:
 				"Read a shared Alkalye document, including its current revision for conflict-safe editing.",
 			inputSchema: z.object({ documentId: z.string() }),
-			...toolMetadata(
-				z.object({
-					documentId: z.string(),
-					title: z.string(),
-					content: z.string(),
-					revision: z.string(),
-					updatedAt: z.string(),
-				}),
-			),
+			...toolMetadata(documentSummarySchema.extend({ content: z.string() })),
 			annotations: {
 				readOnlyHint: true,
 				destructiveHint: false,
@@ -167,14 +164,22 @@ function createAlkalyeServer(credential: string | undefined) {
 		},
 		async ({ documentId }) =>
 			withUser(credential, async account => {
-				let document = await findUserDocument(account, documentId)
+				let { document, spaces } = await locateUserDocument(account, documentId)
+				let space = spaces?.find(
+					item =>
+						item?.$isLoaded &&
+						(document.spaceId
+							? item.$jazz.id === document.spaceId
+							: item.documents.some(doc => doc?.$jazz.id === documentId)),
+				)
 				let content = document.content.toString()
 				return toolResult({
-					documentId,
-					title: getDocumentTitle(content),
+					...documentSummary(
+						document,
+						space?.$isLoaded ? space : undefined,
+						content,
+					),
 					content,
-					revision: documentRevision(content),
-					updatedAt: document.updatedAt.toISOString(),
 				})
 			}),
 	)
@@ -546,6 +551,14 @@ async function findUserDocument(
 	account: Awaited<ReturnType<typeof openUserAccount>>["account"],
 	documentId: string,
 ) {
+	let { document } = await locateUserDocument(account, documentId)
+	return document
+}
+
+async function locateUserDocument(
+	account: Awaited<ReturnType<typeof openUserAccount>>["account"],
+	documentId: string,
+) {
 	let loaded = await account.$jazz.ensureLoaded({
 		resolve: {
 			root: {
@@ -572,7 +585,7 @@ async function findUserDocument(
 	})
 	if (!document.$isLoaded) throw new Error("Document is unavailable")
 	if (document.deletedAt) throw new Error("Document is archived")
-	return document
+	return { document, spaces: loaded.root.spaces }
 }
 
 function documentSummary(
@@ -581,16 +594,20 @@ function documentSummary(
 		content: { toString(): string }
 		updatedAt: Date
 	},
-	spaceId: string | undefined,
+	space?: { $jazz: { id: string }; name: string },
+	content = document.content.toString(),
 ) {
-	let content = document.content.toString()
-	let summary = {
+	let { path, tags, pinned } = extractDocumentMetadata(content)
+	return {
+		...(space ? { spaceId: space.$jazz.id, spaceName: space.name } : {}),
+		path: path ?? null,
+		tags,
+		pinned,
 		documentId: document.$jazz.id,
 		title: getDocumentTitle(content),
 		updatedAt: document.updatedAt.toISOString(),
 		revision: documentRevision(content),
 	}
-	return spaceId ? { ...summary, spaceId } : summary
 }
 
 function publicToolError(error: unknown) {

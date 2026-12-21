@@ -31,6 +31,14 @@ describe("help", () => {
 		expect(result.stdout).not.toMatch(/doc doc share/)
 	})
 
+	test("prints folder and tag filters for doc list", async () => {
+		let result = await runCli(["doc", "list", "--help"])
+
+		expect(result.exitCode).toBe(0)
+		expect(result.stdout).toContain("--path <prefix>")
+		expect(result.stdout).toContain("--tag <tag>")
+	})
+
 	test("prints leaf command help for doc create", async () => {
 		let result = await runCli(["doc", "create", "--help"])
 

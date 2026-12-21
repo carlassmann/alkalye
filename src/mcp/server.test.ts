@@ -128,13 +128,24 @@ describe("Alkalye MCP tool catalog", () => {
 		archived.$jazz.set("deletedAt", new Date())
 		let spaceDocument = await createPersonalDocument(
 			account,
-			"# Space document",
+			"---\npath: /work/notes/\ntags: Team, Draft\npinned: true\n---\n# Space document",
 		)
 		let loaded = await account.$jazz.ensureLoaded({
 			resolve: { root: { documents: true, spaces: true } },
 		})
 		let space = createSpace("Team", loaded.root)
 		spaceDocument.$jazz.set("spaceId", space.$jazz.id)
+		spaceDocument.$jazz.set("path", undefined)
+		spaceDocument.$jazz.set("tags", undefined)
+		spaceDocument.$jazz.set("pinned", undefined)
+		let spaceMetadata = {
+			documentId: spaceDocument.$jazz.id,
+			spaceId: space.$jazz.id,
+			spaceName: "Team",
+			path: "work/notes",
+			tags: ["Team", "Draft"],
+			pinned: true,
+		}
 		let loadedSpace = await space.$jazz.ensureLoaded({
 			resolve: { documents: { $each: { content: true } } },
 		})
@@ -170,6 +181,9 @@ describe("Alkalye MCP tool catalog", () => {
 				expect.objectContaining({
 					documentId: active.$jazz.id,
 					title: "Active",
+					path: null,
+					tags: [],
+					pinned: false,
 				}),
 			]),
 		})
@@ -184,11 +198,22 @@ describe("Alkalye MCP tool catalog", () => {
 				expect.objectContaining({
 					spaceId: space.$jazz.id,
 					documents: expect.arrayContaining([
-						expect.objectContaining({ documentId: spaceDocument.$jazz.id }),
+						expect.objectContaining(spaceMetadata),
 					]),
 				}),
 			],
 		})
+		let personal = z
+			.object({ personal: z.array(z.looseObject({ documentId: z.string() })) })
+			.parse(listed.structuredContent)
+			.personal.find(doc => doc.documentId === active.$jazz.id)
+		expect(personal).not.toHaveProperty("spaceName")
+		expect(personal).not.toHaveProperty("spaceId")
+		let spaceRead = await client.callTool({
+			name: "get_document",
+			arguments: { documentId: spaceDocument.$jazz.id },
+		})
+		expect(spaceRead.structuredContent).toMatchObject(spaceMetadata)
 		let read = await client.callTool({
 			name: "get_document",
 			arguments: { documentId: active.$jazz.id },
@@ -196,7 +221,12 @@ describe("Alkalye MCP tool catalog", () => {
 		expect(read.structuredContent).toMatchObject({
 			documentId: active.$jazz.id,
 			content: "# Active\n\nHello",
+			path: null,
+			tags: [],
+			pinned: false,
 		})
+		expect(read.structuredContent).not.toHaveProperty("spaceName")
+		expect(read.structuredContent).not.toHaveProperty("spaceId")
 		let readResult = z
 			.object({ revision: z.string() })
 			.parse(read.structuredContent)
