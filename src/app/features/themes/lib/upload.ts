@@ -69,8 +69,7 @@ type ThemeUploadError =
 	| { type: "missing_file"; message: string; path: string }
 
 type ParseResult =
-	| { ok: true; theme: ParsedTheme }
-	| { ok: false; error: ThemeUploadError }
+	{ ok: true; theme: ParsedTheme } | { ok: false; error: ThemeUploadError }
 
 async function parseThemeMarkdown(file: File): Promise<ParseResult> {
 	let content = await readFileText(file)

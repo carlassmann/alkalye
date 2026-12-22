@@ -38,8 +38,7 @@ type CacheEntry = {
 let themeStylesCache = new Map<string, CacheEntry>()
 
 type ThemeRenderResult =
-	| { ok: true; styles: ThemeStyles }
-	| { ok: false; error: string }
+	{ ok: true; styles: ThemeStyles } | { ok: false; error: string }
 
 function scopeThemeCss(css: string, scopeSelector: string): string {
 	if (!css.trim()) return ""
@@ -325,8 +324,7 @@ async function tryCachedThemeStylesAsync(
 }
 
 type TemplateRenderResult =
-	| { ok: true; html: string }
-	| { ok: false; error: string }
+	{ ok: true; html: string } | { ok: false; error: string }
 
 function renderTemplateWithContent(
 	template: string,

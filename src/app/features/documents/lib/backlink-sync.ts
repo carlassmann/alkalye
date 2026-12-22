@@ -58,8 +58,7 @@ type BacklinkSyncAttempt = {
 }
 
 type BacklinkSyncAttemptResult =
-	| { status: "synced"; currentLinkIds: Set<string> }
-	| { status: "interrupted" }
+	{ status: "synced"; currentLinkIds: Set<string> } | { status: "interrupted" }
 
 type RunBacklinkSyncAttempt = (
 	attempt: BacklinkSyncAttempt,
