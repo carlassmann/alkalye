@@ -295,8 +295,8 @@ describe("P1 authoring commands", () => {
 		)
 		expect(matches).toHaveLength(2)
 		for (let match of matches) {
-			expect(getComputedStyle(match).paddingLeft).toBe("")
-			expect(getComputedStyle(match).paddingRight).toBe("")
+			expect(getComputedStyle(match).paddingLeft).toBe("0px")
+			expect(getComputedStyle(match).paddingRight).toBe("0px")
 		}
 		expect(view.state.selection.main.empty).toBe(true)
 		expect(view.state.selection.main.head).toBe(11)
