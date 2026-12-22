@@ -107,7 +107,8 @@
 		"cojson-core-rn": "npm:cojson@*",
 		"prosemirror-model": "^1.25.9",
 		"prosemirror-transform": "^1.12.0",
-		"prosemirror-view": "^1.42.0"
+		"prosemirror-view": "^1.42.0",
+		"rollup": "~4.61.1"
 	},
 	"devDependencies": {
 		"@astrojs/check": "^0.9.12",
