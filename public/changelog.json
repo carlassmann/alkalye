@@ -4,7 +4,7 @@
 		"date": "2026-12-22",
 		"title": "Fresher foundations",
 		"notes": [
-			"Alkalye now runs on current versions of the editor, whiteboard and sync libraries, with many known security issues fixed along the way.",
+			"Alkalye now runs on current versions of its web framework and the editor, whiteboard and sync libraries, with many known security issues fixed along the way.",
 			"The whiteboard has updated icons and a more complete German translation.",
 			"If a reload interrupts a save, sync now recovers more safely."
 		],

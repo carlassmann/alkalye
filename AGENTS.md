@@ -13,11 +13,11 @@ Offline-capable PWA built with Jazz (local-first sync), Astro, and React.
 
 ## Architecture
 
-- **Framework:** Astro 5 with React 19 integration
+- **Framework:** Astro 7 with React 19 integration
 - **Routing:** Tanstack Router (auto-generated route tree)
 - **Data:** Jazz (CoValues for documents, spaces, themes, presence)
 - **Storage:** IndexedDB via idb-keyval + Jazz sync
-- **PWA:** vite-plugin-pwa with offline caching and file handlers
+- **PWA:** @vite-pwa/astro with offline caching and file handlers
 - **Testing:** Vitest + happy-dom/jsdom
 
 ## Style

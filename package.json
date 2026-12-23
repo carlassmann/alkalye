@@ -34,7 +34,7 @@
 		"test": "vitest",
 		"prepare": "effect-language-service patch",
 		"build:cloudflare": "ASTRO_ADAPTER=cloudflare bun run build",
-		"deploy:cloudflare": "bun run build:cloudflare && wrangler deploy --profile carlassmann-holding"
+		"deploy:cloudflare": "bun run build:cloudflare && cf deploy --prebuilt --profile carlassmann-holding"
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.10.0",
@@ -65,7 +65,7 @@
 		"@tanstack/react-virtual": "^3.15.4",
 		"@tanstack/router-devtools": "^1.167.5",
 		"@tanstack/router-plugin": "^1.170.1",
-		"astro": "^5.18.2",
+		"astro": "^7.5.3",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"cojson": "0.20.19",
@@ -97,7 +97,6 @@
 		"tldraw": "^5.7.0",
 		"tw-animate-css": "^1.5.0",
 		"unicode-segmenter": "0.17.3",
-		"vite-plugin-pwa": "^1.3.0",
 		"zod": "^4.6.7",
 		"zustand": "^5.1.1"
 	},
@@ -107,20 +106,21 @@
 		"cojson-core-rn": "npm:cojson@*",
 		"prosemirror-model": "^1.25.9",
 		"prosemirror-transform": "^1.12.0",
-		"prosemirror-view": "^1.42.0",
-		"rollup": "~4.61.1"
+		"prosemirror-view": "^1.42.0"
 	},
 	"devDependencies": {
 		"@astrojs/check": "^0.9.12",
-		"@astrojs/cloudflare": "^12.6.13",
-		"@astrojs/react": "^4.4.2",
+		"@astrojs/cloudflare": "^15.0.0",
+		"@astrojs/react": "^7.1.11",
 		"@astrojs/ts-plugin": "^1.11.1",
-		"@astrojs/vercel": "^9.0.5",
+		"@astrojs/vercel": "^12.0.3",
+		"@babel/core": "^8.1.9",
 		"@effect/language-service": "^0.87.5",
 		"@eslint/js": "^9.39.5",
 		"@happy-dom/global-registrator": "^21.0.4",
 		"@modelcontextprotocol/client": "2.6.0",
 		"@playwright/test": "^1.66.1",
+		"@rolldown/plugin-babel": "^0.3.2",
 		"@types/css-tree": "^3.2.0",
 		"@types/dompurify": "^3.2.0",
 		"@types/jsdom": "^30.0.0",
@@ -129,9 +129,10 @@
 		"@types/react-dom": "^19.3.0",
 		"@typescript-eslint/eslint-plugin": "^8.77.0",
 		"@typescript-eslint/parser": "^8.77.0",
-		"@vite-pwa/astro": "^1.2.0",
-		"@vitejs/plugin-react": "^5.2.0",
+		"@vite-pwa/astro": "^2.0.5",
+		"@vitejs/plugin-react": "^6.4.0",
 		"babel-plugin-react-compiler": "^1.0.0",
+		"cf": "^1.4.0",
 		"effect-solutions": "^0.5.3",
 		"eslint": "^9.39.5",
 		"eslint-plugin-astro": "^1.7.0",
@@ -143,9 +144,8 @@
 		"prettier": "^3.10.3",
 		"prettier-plugin-tailwindcss": "^0.8.1",
 		"typescript": "~5.9.3",
-		"vite": "^7.3.8",
+		"vite": "^8",
 		"vitest": "^5.1.2",
-		"workbox-window": "^7.4.1",
-		"wrangler": "^4.176.2"
+		"workbox-window": "^7.4.1"
 	}
 }

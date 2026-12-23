@@ -13,7 +13,7 @@ export default defineConfig({
 				import.meta.dirname,
 				"src/test-stubs/astro-env-server.ts",
 			),
-			// vite-plugin-pwa isn't wired into vitest. Point its virtual
+			// @vite-pwa/astro isn't wired into vitest. Point its virtual
 			// module at a stub so dynamic imports in src/app/lib/pwa.tsx
 			// resolve cleanly in tests.
 			"virtual:pwa-register": resolve(
