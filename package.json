@@ -8,7 +8,7 @@
 	},
 	"scripts": {
 		"ci": "bun scripts/ci.ts",
-		"dev": "portless run astro dev",
+		"dev": "portless run astro dev --ignore-lock",
 		"dev:sync": "portless alkalye-sync sh -c 'bunx jazz-run sync --port \"$PORT\" --host \"$HOST\"'",
 		"build": "astro check && astro build",
 		"check": "bun x concurrently \"bun run check:lint\" \"bun run check:types\" \"bun run check:format\" \"bun run check:test\"",
