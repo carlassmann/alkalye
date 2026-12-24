@@ -70,12 +70,8 @@ test("document CRUD helpers return JSON", async ({ page }) => {
 	await expect(editor).toContainText("autosave persisted")
 	await page.reload()
 
-	// An immediate reload can beat the local write; sync then restores the edit.
-	await expect
-		.poll(
-			async () => (await readById(page, { id: created.id })).document.content,
-		)
-		.toContain("autosave persisted")
+	let autosaved = await readById(page, { id: created.id })
+	expect(autosaved.document.content).toContain("autosave persisted")
 
 	await editor.click()
 	await editor.press("ControlOrMeta+A")
