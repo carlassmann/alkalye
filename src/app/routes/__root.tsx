@@ -3,6 +3,7 @@ import {
 	createRootRouteWithContext,
 	redirect,
 	Link,
+	type ErrorComponentProps,
 } from "@tanstack/react-router"
 import { TooltipProvider } from "@/app/components/ui/tooltip"
 import { ErrorUI } from "@/app/components/ui/error-ui"
@@ -53,12 +54,12 @@ function RootComponent() {
 	)
 }
 
-function ErrorComponent({ error }: { error?: Error }) {
+function ErrorComponent({ error }: ErrorComponentProps) {
 	let t = useIntl()
 
 	return (
 		<ErrorUI
-			error={error}
+			error={error instanceof Error ? error : new Error(String(error))}
 			title={t("error.generic.title")}
 			description={t("error.generic.description")}
 			actions={

@@ -112,6 +112,9 @@ function RouterWithJazz() {
 			if (!me.$isLoaded) return
 			router.update({ context: { me } })
 			if (routerAccountId) {
+				// RouterProvider is unmounted here, and its transition would wait forever
+				// for a render. Mounting it again reinstalls the rendering transition.
+				router.startTransition = commitWithoutRendering
 				let retryRequestedDocument = router.state.matches.some(
 					({ loaderData }) =>
 						typeof loaderData === "object" &&
@@ -203,6 +206,11 @@ function RouterWithJazz() {
 	) : (
 		<IntlProvider>{intlWrapped}</IntlProvider>
 	)
+}
+
+async function commitWithoutRendering(commit: () => void) {
+	commit()
+	return false
 }
 
 // The minimized Syntwin card covers the bottom controls of these views; Help still opens the chat.

@@ -98,14 +98,15 @@ adapter selected by `ASTRO_ADAPTER=cloudflare`.
 
 ```bash
 bun run build:cloudflare
-bunx wrangler deploy --profile carlassmann-holding
+npx cf deploy --prebuilt --profile carlassmann-holding
 ```
 
-The default Wrangler configuration deploys staging at
-https://alkalye-migration.assmann-568.workers.dev. Production preparation uses
-`--config wrangler.production.jsonc`; it has no public routes until the domain
-cutover. Keep staging and production token keys separate. Production must retain
-the existing `ALKALYE_MCP_TOKEN_KEY`, with `ALKALYE_MCP_BASE_URL` set to
+The default mode deploys staging at
+https://alkalye-migration.assmann-568.workers.dev. For production, pass
+`--mode live` to both commands; that Worker has no public routes until the
+domain cutover. `cf` needs Node.js and does not run on Bun. Keep staging and
+production token keys separate. Production must retain the existing
+`ALKALYE_MCP_TOKEN_KEY`, with `ALKALYE_MCP_BASE_URL` set to
 https://www.alkalye.com, so existing MCP connections survive the move.
 
 The Worker serves `/app/*` from the SPA shell, preserves legacy redirects,
