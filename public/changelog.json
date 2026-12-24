@@ -1,5 +1,14 @@
 [
 	{
+		"id": 172,
+		"date": "2026-12-24",
+		"title": "Your last words survive a reload",
+		"notes": [
+			"Reloading or closing Alkalye right after typing no longer loses the last edit, even when you are offline or have just switched documents."
+		],
+		"pr": 84
+	},
+	{
 		"id": 171,
 		"date": "2026-12-22",
 		"title": "Fresher foundations",
