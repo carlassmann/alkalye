@@ -160,6 +160,7 @@ export default [
 			".astro/",
 			"eslint-local-rules/",
 			".vercel/",
+			".cloudflare/",
 			".claude/",
 		],
 	},

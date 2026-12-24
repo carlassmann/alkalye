@@ -101,6 +101,11 @@ bun run build:cloudflare
 npx cf deploy --prebuilt --profile carlassmann-holding
 ```
 
+The build bakes in `PUBLIC_JAZZ_SYNC_SERVER` and `PUBLIC_TLDRAW_LICENSE_KEY`. Set
+both to their hosted values first: a local `.env` usually points sync at
+localhost and leaves the license key empty. The build skips type checks; run
+`bun run check` for those.
+
 The default mode deploys staging at
 https://alkalye-migration.assmann-568.workers.dev. For production, pass
 `--mode live` to both commands; that Worker has no public routes until the

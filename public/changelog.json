@@ -1,5 +1,14 @@
 [
 	{
+		"id": 173,
+		"date": "2026-12-24",
+		"title": "Smoother path to new hosting",
+		"notes": [
+			"Building Alkalye for Cloudflare works again, and the self-hosting notes list the settings it needs. Nothing changes in the app."
+		],
+		"pr": 85
+	},
+	{
 		"id": 172,
 		"date": "2026-12-24",
 		"title": "Your last words survive a reload",

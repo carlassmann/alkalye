@@ -33,7 +33,7 @@
 		"format": "prettier --write .",
 		"test": "vitest",
 		"prepare": "effect-language-service patch",
-		"build:cloudflare": "ASTRO_ADAPTER=cloudflare bun run build",
+		"build:cloudflare": "ASTRO_ADAPTER=cloudflare astro build",
 		"deploy:cloudflare": "bun run build:cloudflare && cf deploy --prebuilt --profile carlassmann-holding"
 	},
 	"dependencies": {
