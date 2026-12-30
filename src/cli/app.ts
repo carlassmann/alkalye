@@ -38,7 +38,7 @@ import {
 	permanentlyDeleteSpace,
 	revokeSpaceInvite,
 } from "@/app/features/spaces"
-import { getDocumentTitle } from "@/app/features/documents"
+import { matchesDocument, readDocumentSummary } from "@/cli/document-discovery"
 import { moveDocumentToSpace } from "@/app/features/documents"
 import {
 	buildDocumentPublicLink,
@@ -297,6 +297,8 @@ let docList = Command.make(
 		...globalOptions,
 		scope: scopeOption,
 		deleted: deletedOption,
+		path: Options.optional(Options.text("path")),
+		tag: Options.optional(Options.text("tag")),
 	},
 	args =>
 		runCommand("doc.list", args, async config => {
@@ -309,7 +311,11 @@ let docList = Command.make(
 				config.timeoutMs,
 			)
 			await jazz.done()
-			return docs
+			let filter = {
+				path: getOptionString(args.path),
+				tag: getOptionString(args.tag),
+			}
+			return docs.filter(doc => matchesDocument(doc, filter))
 		}),
 )
 
@@ -333,7 +339,7 @@ let docGet = Command.make(
 			await jazz.done()
 			return {
 				docId: doc.$jazz.id,
-				title: getDocumentTitle(doc),
+				...readDocumentSummary(doc.content.toString()),
 				spaceId: doc.spaceId ?? null,
 				createdAt: doc.createdAt.toISOString(),
 				updatedAt: doc.updatedAt.toISOString(),

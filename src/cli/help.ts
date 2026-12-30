@@ -351,6 +351,8 @@ let leaves: Record<string, LeafDef> = {
 		usage: "alkalye doc list [options]",
 		options: [
 			"--scope <scope>   personal (default), all, or space:<id>",
+			"--path <folder>   Include this folder and its subfolders",
+			"--tag <tag>       Match a whole tag, ignoring case",
 			"--deleted         Show deleted documents instead of active",
 		],
 		examples: [

@@ -1,5 +1,15 @@
 [
 	{
+		"id": 173,
+		"date": "2026-12-30",
+		"title": "Find documents by folder and tag",
+		"notes": [
+			"Filter document lists by folder and tag in the CLI and MCP. You can also see which documents are pinned.",
+			"Renaming a document keeps its frontmatter in place. Edits through MCP now update the title, folder and tags in the sidebar."
+		],
+		"pr": 86
+	},
+	{
 		"id": 172,
 		"date": "2026-12-24",
 		"title": "Your last words survive a reload",

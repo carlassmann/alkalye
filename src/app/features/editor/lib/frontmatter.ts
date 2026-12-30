@@ -1,6 +1,7 @@
 import { EditorState } from "@codemirror/state"
 
 export {
+	findFrontmatterBlock,
 	getPath,
 	getTags,
 	parseFrontmatter,
@@ -67,7 +68,9 @@ function parseFrontmatter(content: string): {
 		} else if (value.startsWith("'") && value.endsWith("'")) {
 			value = value.slice(1, -1)
 		}
-		if (value === "true") {
+		if (key === "tags" || key === "title" || key === "path") {
+			frontmatter[key] = value
+		} else if (value === "true") {
 			frontmatter[key] = true
 		} else if (value === "false") {
 			frontmatter[key] = false

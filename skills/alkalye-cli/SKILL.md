@@ -128,6 +128,9 @@ alkalye doc list --scope all
 # List docs in a specific space
 alkalye doc list --scope space:<space-id>
 
+# Find documents tagged "review" in Work or its subfolders
+alkalye doc list --scope all --path Work --tag review --json
+
 # List deleted docs
 alkalye doc list --deleted
 
