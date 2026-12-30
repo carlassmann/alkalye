@@ -25,7 +25,7 @@ When your cursor is on certain lines, floating action buttons appear:
 
 - [ ] **URLs** - Click to open the link in a new tab [Alkalye on Github](https://github.com/carlassmann/alkalye)
 - [ ] **Tasks** - Click the checkbox to toggle completion
-- [ ] **Images** - Click the Button to add an image asset ![Your Image here]()
+- [ ] **Images** - Click the Button to add an image asset ![Your Image here](<>)
 
 No need to select text or use menus.
 

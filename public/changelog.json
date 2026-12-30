@@ -1,5 +1,25 @@
 [
 	{
+		"id": 172,
+		"date": "2026-12-24",
+		"title": "Your last words survive a reload",
+		"notes": [
+			"Reloading or closing Alkalye right after typing no longer loses the last edit, even when you are offline or have just switched documents."
+		],
+		"pr": 84
+	},
+	{
+		"id": 171,
+		"date": "2026-12-22",
+		"title": "Fresher foundations",
+		"notes": [
+			"Alkalye now runs on current versions of its web framework and the editor, whiteboard and sync libraries, with many known security issues fixed along the way.",
+			"The whiteboard has updated icons and a more complete German translation.",
+			"If a reload interrupts a save, sync now recovers more safely."
+		],
+		"pr": 83
+	},
+	{
 		"id": 170,
 		"date": "2026-11-27",
 		"title": "Keep your agent connections when hosting moves",

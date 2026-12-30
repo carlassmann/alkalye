@@ -15,8 +15,7 @@ export {
 export type { PersonalDocumentOperation }
 
 type PersonalDocumentOperation =
-	| { type: "success" }
-	| { type: "error"; error: string }
+	{ type: "success" } | { type: "error"; error: string }
 
 async function createPersonalDocument(
 	account: co.loaded<typeof UserAccount>,

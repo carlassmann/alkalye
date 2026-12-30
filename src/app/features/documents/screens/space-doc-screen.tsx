@@ -642,7 +642,8 @@ function SpaceEditorContent({
 	}
 
 	function flushPendingContent() {
-		let currentContent = editor.current?.getContent()
+		let currentContent =
+			editor.current?.getContent() ?? pendingSave.current?.readContent()
 		if (currentContent === undefined || !doc.content) return
 
 		let edits = pendingSave.current?.edits
@@ -673,11 +674,14 @@ function SpaceEditorContent({
 		function flushWhenHidden() {
 			if (document.visibilityState === "hidden") flushBeforePageCloses()
 		}
-		window.addEventListener("pagehide", flushBeforePageCloses)
-		document.addEventListener("visibilitychange", flushWhenHidden)
+		// Capturing runs this before keepUnstoredWrites collects transactions.
+		let capture = { capture: true }
+		window.addEventListener("pagehide", flushBeforePageCloses, capture)
+		document.addEventListener("visibilitychange", flushWhenHidden, capture)
 		return () => {
-			window.removeEventListener("pagehide", flushBeforePageCloses)
-			document.removeEventListener("visibilitychange", flushWhenHidden)
+			window.removeEventListener("pagehide", flushBeforePageCloses, capture)
+			document.removeEventListener("visibilitychange", flushWhenHidden, capture)
+			if (pendingSave.current) flushPendingContentRef.current()
 		}
 	}, [])
 

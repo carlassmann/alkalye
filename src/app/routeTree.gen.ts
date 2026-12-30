@@ -9,41 +9,26 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as WelcomeRouteImport } from './routes/welcome'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as NewRouteImport } from './routes/new'
-import { Route as LocalRouteImport } from './routes/local'
-import { Route as InviteRouteImport } from './routes/invite'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as InviteRouteImport } from './routes/invite'
+import { Route as LocalRouteImport } from './routes/local'
+import { Route as NewRouteImport } from './routes/new'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as TutorSlugRouteImport } from './routes/tutor.$slug'
-import { Route as SpacesSpaceIdIndexRouteImport } from './routes/spaces.$spaceId.index'
 import { Route as DocIdIndexRouteImport } from './routes/doc.$id.index'
-import { Route as ThemesIdWorkbenchRouteImport } from './routes/themes.$id.workbench'
-import { Route as SpacesSpaceIdSettingsRouteImport } from './routes/spaces.$spaceId.settings'
-import { Route as DocIdTimemachineRouteImport } from './routes/doc.$id.timemachine'
-import { Route as DocIdTeleprompterRouteImport } from './routes/doc.$id.teleprompter'
-import { Route as DocIdSlideshowRouteImport } from './routes/doc.$id.slideshow'
 import { Route as DocIdPreviewRouteImport } from './routes/doc.$id.preview'
+import { Route as DocIdSlideshowRouteImport } from './routes/doc.$id.slideshow'
+import { Route as DocIdTeleprompterRouteImport } from './routes/doc.$id.teleprompter'
+import { Route as DocIdTimemachineRouteImport } from './routes/doc.$id.timemachine'
+import { Route as SpacesSpaceIdIndexRouteImport } from './routes/spaces.$spaceId.index'
+import { Route as SpacesSpaceIdSettingsRouteImport } from './routes/spaces.$spaceId.settings'
+import { Route as ThemesIdWorkbenchRouteImport } from './routes/themes.$id.workbench'
 import { Route as SpacesSpaceIdDocIdIndexRouteImport } from './routes/spaces.$spaceId.doc.$id.index'
 
-const WelcomeRoute = WelcomeRouteImport.update({
-  id: '/welcome',
-  path: '/welcome',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NewRoute = NewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LocalRoute = LocalRouteImport.update({
-  id: '/local',
-  path: '/local',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InviteRoute = InviteRouteImport.update({
@@ -51,9 +36,24 @@ const InviteRoute = InviteRouteImport.update({
   path: '/invite',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const LocalRoute = LocalRouteImport.update({
+  id: '/local',
+  path: '/local',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NewRoute = NewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TutorSlugRoute = TutorSlugRouteImport.update({
@@ -61,34 +61,14 @@ const TutorSlugRoute = TutorSlugRouteImport.update({
   path: '/tutor/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SpacesSpaceIdIndexRoute = SpacesSpaceIdIndexRouteImport.update({
-  id: '/spaces/$spaceId/',
-  path: '/spaces/$spaceId/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DocIdIndexRoute = DocIdIndexRouteImport.update({
   id: '/doc/$id/',
   path: '/doc/$id/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ThemesIdWorkbenchRoute = ThemesIdWorkbenchRouteImport.update({
-  id: '/themes/$id/workbench',
-  path: '/themes/$id/workbench',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SpacesSpaceIdSettingsRoute = SpacesSpaceIdSettingsRouteImport.update({
-  id: '/spaces/$spaceId/settings',
-  path: '/spaces/$spaceId/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DocIdTimemachineRoute = DocIdTimemachineRouteImport.update({
-  id: '/doc/$id/timemachine',
-  path: '/doc/$id/timemachine',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DocIdTeleprompterRoute = DocIdTeleprompterRouteImport.update({
-  id: '/doc/$id/teleprompter',
-  path: '/doc/$id/teleprompter',
+const DocIdPreviewRoute = DocIdPreviewRouteImport.update({
+  id: '/doc/$id/preview',
+  path: '/doc/$id/preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocIdSlideshowRoute = DocIdSlideshowRouteImport.update({
@@ -96,9 +76,29 @@ const DocIdSlideshowRoute = DocIdSlideshowRouteImport.update({
   path: '/doc/$id/slideshow',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DocIdPreviewRoute = DocIdPreviewRouteImport.update({
-  id: '/doc/$id/preview',
-  path: '/doc/$id/preview',
+const DocIdTeleprompterRoute = DocIdTeleprompterRouteImport.update({
+  id: '/doc/$id/teleprompter',
+  path: '/doc/$id/teleprompter',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocIdTimemachineRoute = DocIdTimemachineRouteImport.update({
+  id: '/doc/$id/timemachine',
+  path: '/doc/$id/timemachine',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpacesSpaceIdIndexRoute = SpacesSpaceIdIndexRouteImport.update({
+  id: '/spaces/$spaceId/',
+  path: '/spaces/$spaceId/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpacesSpaceIdSettingsRoute = SpacesSpaceIdSettingsRouteImport.update({
+  id: '/spaces/$spaceId/settings',
+  path: '/spaces/$spaceId/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ThemesIdWorkbenchRoute = ThemesIdWorkbenchRouteImport.update({
+  id: '/themes/$id/workbench',
+  path: '/themes/$id/workbench',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SpacesSpaceIdDocIdIndexRoute = SpacesSpaceIdDocIdIndexRouteImport.update({
@@ -240,32 +240,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/welcome': {
-      id: '/welcome'
-      path: '/welcome'
-      fullPath: '/welcome'
-      preLoaderRoute: typeof WelcomeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/new': {
-      id: '/new'
-      path: '/new'
-      fullPath: '/new'
-      preLoaderRoute: typeof NewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/local': {
-      id: '/local'
-      path: '/local'
-      fullPath: '/local'
-      preLoaderRoute: typeof LocalRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invite': {
@@ -275,11 +254,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InviteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/local': {
+      id: '/local'
+      path: '/local'
+      fullPath: '/local'
+      preLoaderRoute: typeof LocalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/new': {
+      id: '/new'
+      path: '/new'
+      fullPath: '/new'
+      preLoaderRoute: typeof NewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tutor/$slug': {
@@ -289,13 +289,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TutorSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/spaces/$spaceId/': {
-      id: '/spaces/$spaceId/'
-      path: '/spaces/$spaceId'
-      fullPath: '/spaces/$spaceId/'
-      preLoaderRoute: typeof SpacesSpaceIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/doc/$id/': {
       id: '/doc/$id/'
       path: '/doc/$id'
@@ -303,32 +296,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/themes/$id/workbench': {
-      id: '/themes/$id/workbench'
-      path: '/themes/$id/workbench'
-      fullPath: '/themes/$id/workbench'
-      preLoaderRoute: typeof ThemesIdWorkbenchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/spaces/$spaceId/settings': {
-      id: '/spaces/$spaceId/settings'
-      path: '/spaces/$spaceId/settings'
-      fullPath: '/spaces/$spaceId/settings'
-      preLoaderRoute: typeof SpacesSpaceIdSettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/doc/$id/timemachine': {
-      id: '/doc/$id/timemachine'
-      path: '/doc/$id/timemachine'
-      fullPath: '/doc/$id/timemachine'
-      preLoaderRoute: typeof DocIdTimemachineRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/doc/$id/teleprompter': {
-      id: '/doc/$id/teleprompter'
-      path: '/doc/$id/teleprompter'
-      fullPath: '/doc/$id/teleprompter'
-      preLoaderRoute: typeof DocIdTeleprompterRouteImport
+    '/doc/$id/preview': {
+      id: '/doc/$id/preview'
+      path: '/doc/$id/preview'
+      fullPath: '/doc/$id/preview'
+      preLoaderRoute: typeof DocIdPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/doc/$id/slideshow': {
@@ -338,11 +310,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocIdSlideshowRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/doc/$id/preview': {
-      id: '/doc/$id/preview'
-      path: '/doc/$id/preview'
-      fullPath: '/doc/$id/preview'
-      preLoaderRoute: typeof DocIdPreviewRouteImport
+    '/doc/$id/teleprompter': {
+      id: '/doc/$id/teleprompter'
+      path: '/doc/$id/teleprompter'
+      fullPath: '/doc/$id/teleprompter'
+      preLoaderRoute: typeof DocIdTeleprompterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/doc/$id/timemachine': {
+      id: '/doc/$id/timemachine'
+      path: '/doc/$id/timemachine'
+      fullPath: '/doc/$id/timemachine'
+      preLoaderRoute: typeof DocIdTimemachineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/spaces/$spaceId/': {
+      id: '/spaces/$spaceId/'
+      path: '/spaces/$spaceId'
+      fullPath: '/spaces/$spaceId/'
+      preLoaderRoute: typeof SpacesSpaceIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/spaces/$spaceId/settings': {
+      id: '/spaces/$spaceId/settings'
+      path: '/spaces/$spaceId/settings'
+      fullPath: '/spaces/$spaceId/settings'
+      preLoaderRoute: typeof SpacesSpaceIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/themes/$id/workbench': {
+      id: '/themes/$id/workbench'
+      path: '/themes/$id/workbench'
+      fullPath: '/themes/$id/workbench'
+      preLoaderRoute: typeof ThemesIdWorkbenchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/spaces/$spaceId/doc/$id/': {

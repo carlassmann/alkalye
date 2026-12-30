@@ -105,8 +105,7 @@ function getThemePresets(theme: {
 
 	try {
 		let parsed = JSON.parse(theme.presets) as
-			| ThemePresetType[]
-			| { presets: ThemePresetType[] }
+			ThemePresetType[] | { presets: ThemePresetType[] }
 		let presets = Array.isArray(parsed) ? parsed : (parsed.presets ?? [])
 		return presets
 	} catch {

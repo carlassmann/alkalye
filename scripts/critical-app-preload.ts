@@ -9,12 +9,12 @@ function criticalAppPreload(): AstroIntegration {
 	return {
 		name: "critical-app-preload",
 		hooks: {
-			"astro:build:setup": ({ target, updateConfig }) => {
-				if (target !== "client") return
+			"astro:build:setup": ({ updateConfig }) => {
 				updateConfig({
 					plugins: [
 						{
 							name: "critical-app-preload-graph",
+							applyToEnvironment: environment => environment.name === "client",
 							writeBundle(_, bundle) {
 								for (let chunk of Object.values(bundle)) {
 									if (chunk.type === "chunk") {

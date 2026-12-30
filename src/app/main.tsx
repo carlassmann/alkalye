@@ -1,5 +1,5 @@
 import { isLaserPreview } from "@/app/features/presentation"
-import { StrictMode, useEffect, useState } from "react"
+import { StrictMode, useEffect, useRef, useState } from "react"
 import { JazzReactProvider, useAccount } from "jazz-tools/react"
 import { co } from "jazz-tools"
 import {
@@ -15,6 +15,10 @@ import { SplashScreen, SplashScreenStatic } from "@/app/features/onboarding"
 import { PWAContext, usePWAProvider, PWAInstallHint } from "@/app/lib/pwa"
 import { useCleanupDeleted } from "@/app/features/documents"
 import { connectLocalJazzPoke } from "@/app/lib/local-jazz-poke"
+import {
+	keepUnstoredWrites,
+	restoreUnstoredWrites,
+} from "@/app/lib/unstored-writes"
 import { init } from "@plausible-analytics/tracker"
 import { IntlProvider } from "@/shared/intl/setup"
 import { SyntwinGuide } from "@/components/syntwin-launcher"
@@ -110,8 +114,13 @@ function RouterWithJazz() {
 
 		async function updateRouterAccount() {
 			if (!me.$isLoaded) return
+			await restoreUnstoredWrites(me)
+			if (cancelled) return
 			router.update({ context: { me } })
 			if (routerAccountId) {
+				// RouterProvider is unmounted here, and its transition would wait forever
+				// for a render. Mounting it again reinstalls the rendering transition.
+				router.startTransition = commitWithoutRendering
 				let retryRequestedDocument = router.state.matches.some(
 					({ loaderData }) =>
 						typeof loaderData === "object" &&
@@ -187,6 +196,7 @@ function RouterWithJazz() {
 				</>
 			)}
 			<LocalJazzPoke />
+			<UnstoredWritesKeeper />
 			<SplashScreen show={showSplash} />
 			{/* Loaders keep their account context until navigation or invalidation.
 			    Keep the old document unmounted until the new account is routed. */}
@@ -203,6 +213,11 @@ function RouterWithJazz() {
 	) : (
 		<IntlProvider>{intlWrapped}</IntlProvider>
 	)
+}
+
+async function commitWithoutRendering(commit: () => void) {
+	commit()
+	return false
 }
 
 // The minimized Syntwin card covers the bottom controls of these views; Help still opens the chat.
@@ -240,6 +255,24 @@ function LocalJazzPoke() {
 		if (!me.$isLoaded) return
 		return connectLocalJazzPoke(me)
 	}, [me])
+
+	return null
+}
+
+function UnstoredWritesKeeper() {
+	let me = useAccount(UserAccount)
+	let account = me.$isLoaded ? me : null
+	let accountRef = useRef(account)
+	let accountId = account?.$jazz.id
+
+	useEffect(() => {
+		accountRef.current = account
+	}, [account])
+
+	useEffect(() => {
+		if (!accountId || !accountRef.current) return
+		return keepUnstoredWrites(accountRef.current)
+	}, [accountId])
 
 	return null
 }

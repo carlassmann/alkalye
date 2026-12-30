@@ -305,8 +305,7 @@ function ErrorState({ error }: { error: string | null }) {
 }
 
 type InviteData =
-	| ({ type: "doc" } & DocInviteData)
-	| ({ type: "space" } & SpaceInviteData)
+	({ type: "doc" } & DocInviteData) | ({ type: "space" } & SpaceInviteData)
 
 function parseInviteHash(hash: string): InviteData | null {
 	let docMatch = hash.match(

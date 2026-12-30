@@ -14,6 +14,10 @@ import {
 export { usePresence }
 
 let STALE_CURSOR_MS = 10_000
+let TAB_SESSIONS_KEY = "alkalye:tab-sessions"
+let MAX_TAB_SESSIONS = 10
+
+let earlierTabSessions = readTabSessions()
 
 type CursorDoc = {
 	$isLoaded: boolean
@@ -47,6 +51,10 @@ function usePresence({ doc, editorRef, enabled = true }: UsePresenceOptions) {
 	let lastPositionRef = useRef<{ pos: number; selEnd?: number } | null>(null)
 
 	let mySessionId = me.$isLoaded ? me.$jazz.sessionID : null
+
+	useEffect(() => {
+		if (mySessionId) rememberTabSession(mySessionId)
+	}, [mySessionId])
 
 	let ensureCursorFeed = useCallback(() => {
 		if (!doc?.$isLoaded) return null
@@ -133,6 +141,7 @@ function computeRemoteCursors(
 
 	for (let [sessionId, entry] of Object.entries(doc.cursors.perSession)) {
 		if (sessionId === mySessionId) continue
+		if (earlierTabSessions.includes(sessionId)) continue
 		if (!entry || !entry.value) continue
 
 		let age = now - entry.madeAt.getTime()
@@ -163,4 +172,17 @@ function computeRemoteCursors(
 	}
 
 	return cursors
+}
+
+// Jazz opens a new session when a reload interrupts a save. Without this, the
+// tab's cursor from before the reload shows up as another collaborator.
+function readTabSessions(): string[] {
+	if (typeof sessionStorage === "undefined") return []
+	return sessionStorage.getItem(TAB_SESSIONS_KEY)?.split(" ") ?? []
+}
+
+function rememberTabSession(sessionId: string) {
+	let sessions = readTabSessions().filter(id => id !== sessionId)
+	let recent = [...sessions, sessionId].slice(-MAX_TAB_SESSIONS)
+	sessionStorage.setItem(TAB_SESSIONS_KEY, recent.join(" "))
 }

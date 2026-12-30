@@ -52,9 +52,7 @@ function usePWA(): PWAContextValue {
 function usePWAProvider(): PWAContextValue {
 	let [needRefresh, setNeedRefresh] = useState(false)
 	let [offlineReady, setOfflineReady] = useState(false)
-	let updateRef = useRef<(reload?: boolean) => Promise<void>>(() =>
-		Promise.resolve(),
-	)
+	let updateRef = useRef<() => Promise<void>>(() => Promise.resolve())
 	let t = useIntl()
 	let labels = {
 		updateAvailable: t("pwa.updateAvailable"),
@@ -98,7 +96,7 @@ function usePWAProvider(): PWAContextValue {
 							showUpdateToast({
 								notes,
 								labels: labelsRef.current,
-								onReload: () => updateSW(true),
+								onReload: () => updateSW(),
 								onDismiss: () => setNeedRefresh(false),
 							})
 						fetchPendingReleaseNotes().then(show, () => show([]))
@@ -137,7 +135,7 @@ function usePWAProvider(): PWAContextValue {
 	return {
 		needRefresh,
 		offlineReady,
-		updateServiceWorker: () => updateRef.current(true),
+		updateServiceWorker: () => updateRef.current(),
 		checkForUpdates,
 	}
 }

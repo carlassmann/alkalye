@@ -10,6 +10,7 @@ example
 .claude
 .vercel
 .wrangler/
+.cloudflare/
 .dev.vars*
 .env*.local
 /agents

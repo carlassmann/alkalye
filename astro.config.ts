@@ -2,9 +2,11 @@ import { defineConfig, envField } from "astro/config"
 import react from "@astrojs/react"
 import vercel from "@astrojs/vercel"
 import cloudflare from "@astrojs/cloudflare"
-import pwa from "@vite-pwa/astro"
+import babel from "@rolldown/plugin-babel"
+import { reactCompilerPreset } from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
+import { clientOutputPWA } from "./scripts/client-output-pwa"
 import { criticalAppPreload } from "./scripts/critical-app-preload"
 
 export default defineConfig({
@@ -13,11 +15,12 @@ export default defineConfig({
 		process.env.ASTRO_ADAPTER === "cloudflare"
 			? cloudflare({
 					imageService: "compile",
-					platformProxy: { enabled: false },
-					workerEntryPoint: { path: "./src/cloudflare.ts" },
+					prerenderEnvironment: "node",
 				})
 			: vercel(),
 	security: { checkOrigin: false },
+	session: false,
+	compressHTML: true,
 	devToolbar: { enabled: false },
 	// Omny currently renders its provider privacy links relative to the host site.
 	redirects: {
@@ -38,16 +41,15 @@ export default defineConfig({
 	vite: {
 		server: { allowedHosts: getWorkAllowedHosts() },
 		build: {
-			rollupOptions: {
-				output: {
-					onlyExplicitManualChunks: true,
-					manualChunks(id) {
-						let match = id.match(/node_modules\/@tldraw\/([^/]+)/)
-						if (match?.[1]) return `tldraw-${match[1]}`
-						if (id.includes("/node_modules/tldraw/")) return "tldraw"
-					},
-				},
-			},
+			// Vite's default browsers. Astro targets only the newest ones, which
+			// strips prefixes that Safari before 18 needs, like backdrop-filter.
+			cssTarget: [
+				"chrome111",
+				"edge111",
+				"firefox114",
+				"safari16.4",
+				"ios16.4",
+			],
 		},
 		plugins: [
 			tanstackRouter({
@@ -55,8 +57,9 @@ export default defineConfig({
 				routesDirectory: "./src/app/routes",
 				generatedRouteTree: "./src/app/routeTree.gen.ts",
 			}),
+			babel({ presets: [reactCompilerPreset()] }),
 			tailwindcss(),
-		] as any,
+		],
 		resolve: {
 			dedupe: [
 				"prosemirror-model",
@@ -73,9 +76,10 @@ export default defineConfig({
 	},
 	integrations: [
 		criticalAppPreload(),
-		react({ babel: { plugins: ["babel-plugin-react-compiler"] } }),
-		pwa({
+		react(),
+		clientOutputPWA({
 			registerType: "prompt",
+			includeManifestIcons: false,
 			manifest: {
 				id: "/app/",
 				name: "Alkalye",
@@ -112,7 +116,8 @@ export default defineConfig({
 					},
 				],
 			},
-			workbox: {
+			maximumFileSizeToCacheInBytes: 5.5 * 1024 * 1024,
+			generateSW: {
 				globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,woff,ttf}"],
 				// The update prompt links to /changelog, so it must always come
 				// from the network: a precached copy would describe the build
@@ -120,9 +125,9 @@ export default defineConfig({
 				// Passing globIgnores replaces workbox's default, which must be
 				// kept or every node_modules file is swept into the precache.
 				globIgnores: ["**/node_modules/**/*", "**/changelog/index.html"],
+				cleanupOutdatedCaches: true,
 				navigateFallback: "app",
 				navigateFallbackAllowlist: [/^\/app(?:\/.*)?(?:\?.*)?$/],
-				maximumFileSizeToCacheInBytes: 5.5 * 1024 * 1024,
 			},
 		}),
 	],

@@ -108,15 +108,13 @@ async function serializePortableTheme(
 function fileStreamToDataUrl(fileStream: FileStream, mimeType: string): string {
 	let data = fileStream.getChunks()
 	if (!data?.finished) throw new Error("Unable to read theme thumbnail")
-	if (
-		!(
-			"image/png" === mimeType ||
-			"image/jpeg" === mimeType ||
-			"image/webp" === mimeType ||
-			"image/gif" === mimeType ||
-			"image/svg+xml" === mimeType
-		)
-	)
+	if (!(
+		"image/png" === mimeType ||
+		"image/jpeg" === mimeType ||
+		"image/webp" === mimeType ||
+		"image/gif" === mimeType ||
+		"image/svg+xml" === mimeType
+	))
 		throw new Error(`Unsupported theme thumbnail MIME type: ${mimeType}`)
 	let byteLength = data.chunks.reduce((total, bytes) => total + bytes.length, 0)
 	if (byteLength > 2_000_000) throw new Error("Theme thumbnail exceeds 2 MB")

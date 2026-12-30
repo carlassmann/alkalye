@@ -24,11 +24,7 @@ class VideoCompressionError extends Error {
 	constructor(
 		message: string,
 		code:
-			| "unsupported"
-			| "too_large"
-			| "invalid_format"
-			| "cancelled"
-			| "failed",
+			"unsupported" | "too_large" | "invalid_format" | "cancelled" | "failed",
 	) {
 		super(message)
 		this.name = "VideoCompressionError"
