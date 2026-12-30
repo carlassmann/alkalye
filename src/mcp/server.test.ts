@@ -224,10 +224,11 @@ describe("Alkalye MCP tool catalog", () => {
 				expectedRevision: z
 					.object({ revision: z.string() })
 					.parse(updated.structuredContent).revision,
-				title: "Final",
+				title: "  Final  ",
 			},
 		})
 		expect(renamed.isError).not.toBe(true)
+		expect(renamed.structuredContent).toMatchObject({ title: "Final" })
 		expect(active.title).toBe("Final")
 		expect(active.metadataUpdatedAt).toEqual(active.updatedAt)
 		expect(active.contentUpdatedAt).toEqual(active.updatedAt)

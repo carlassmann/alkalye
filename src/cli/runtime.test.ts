@@ -55,14 +55,19 @@ describe("CLI document loading", () => {
 	})
 
 	test.each([
-		["---\ntitle: Draft\ntags: notes\n---\n# Body", "Draft"],
-		["---\r\npath: Work\r\n---\r\n\r\n## Draft\r\nBody\r\n", "Draft"],
-		["---\ntags: notes\n---\nDraft\n\n", "Draft"],
-	])("renames without changing unrelated Markdown: %s", (source, oldTitle) => {
-		let expected = source.replace(
-			oldTitle,
-			source.includes("\nDraft") ? "# Final\n\nDraft" : "Final",
-		)
+		[
+			"---\ntitle: Draft\ntags: notes\n---\n# Body",
+			"---\ntitle: Final\ntags: notes\n---\n# Body",
+		],
+		[
+			"---\r\npath: Work\r\n---\r\n\r\n## Draft\r\nBody\r\n",
+			"---\r\npath: Work\r\n---\r\n\r\n## Final\r\nBody\r\n",
+		],
+		[
+			"---\ntags: notes\n---\nDraft\n\n",
+			"---\ntags: notes\n---\n# Final\n\nDraft\n\n",
+		],
+	])("renames without changing unrelated Markdown: %s", (source, expected) => {
 		expect(setDocumentTitle(source, "Final")).toBe(expected)
 	})
 

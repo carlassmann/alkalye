@@ -346,7 +346,7 @@ function createAlkalyeServer(credential: string | undefined) {
 				await sync()
 				return toolResult({
 					documentId,
-					title,
+					title: getDocumentTitle(nextContent),
 					revision: documentRevision(nextContent),
 				})
 			}),

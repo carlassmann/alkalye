@@ -600,12 +600,8 @@ async function loadDocumentSummary(docId: string, timeoutMs: number) {
 	return new Promise<co.loaded<typeof Document> | null>(resolve => {
 		let unsubscribe: (() => void) | undefined
 		let settled = false
-		let timeout = setTimeout(() => {
-			if (settled) return
-			settled = true
-			unsubscribe?.()
-			resolve(null)
-		}, timeoutMs)
+		let cached: co.loaded<typeof Document> | null = null
+		let timeout = setTimeout(() => finish(cached), timeoutMs)
 		function finish(doc: co.loaded<typeof Document> | null) {
 			if (settled) return
 			settled = true
@@ -619,6 +615,8 @@ async function loadDocumentSummary(docId: string, timeoutMs: number) {
 			doc => {
 				if (!needsMetadataBackfill(doc) || doc.content.$isLoaded)
 					return finish(doc)
+				if (cached) return
+				cached = doc
 				void doc.$jazz
 					.ensureLoaded({ resolve: { content: true } })
 					.then(finish, () => finish(doc))
