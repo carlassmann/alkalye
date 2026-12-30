@@ -30,8 +30,8 @@ OAuth uses PKCE S256 and binds client ID, redirect URI, resource, and scope. Cli
 
 ## Tool surface
 
-- `list_documents`
-- `get_document`
+- `list_documents` returns folder (`path`, null at root), `tags` and `pinned` with each summary. Filter by `path` (includes subfolders), `tag` (exact, case-insensitive), or both.
+- `get_document` returns the same metadata alongside the Markdown and revision.
 - `create_document` personally or in a writable space
 - `update_document` with mandatory revision precondition
 - `rename_document` with mandatory revision precondition

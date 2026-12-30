@@ -5,7 +5,8 @@ import { Effect } from "effect"
 import * as Option from "effect/Option"
 import { co } from "jazz-tools"
 import { createPersonalDocument } from "@/app/features/documents"
-import { getDocumentTitle } from "@/app/features/documents"
+import { needsMetadataBackfill } from "@/app/features/documents/lib/metadata"
+import { readDocumentSummary } from "@/cli/document-discovery"
 import { compactDocumentContent } from "@/app/features/documents/lib/document-generations"
 import { replaceDocumentContent } from "@/app/features/documents"
 import { moveDocumentToSpace } from "@/app/features/documents"
@@ -294,20 +295,21 @@ async function createSpaceScopedDoc(
 }
 
 function summarizeDoc(
-	doc: {
-		$jazz: { id: string }
-		title?: string
-		content?: { toString(): string }
-		createdAt: Date
-		updatedAt: Date
-		deletedAt?: Date
-		spaceId?: string
-	},
+	doc: co.loaded<typeof Document>,
 	spaceId?: string | null,
 ) {
+	let metadata =
+		needsMetadataBackfill(doc) && doc.content.$isLoaded
+			? readDocumentSummary(doc.content.toString())
+			: {
+					title: doc.title ?? "Untitled",
+					path: doc.path ?? null,
+					tags: doc.tags ?? [],
+					pinned: doc.pinned ?? false,
+				}
 	return {
 		docId: doc.$jazz.id,
-		title: doc.title ?? getDocumentTitle(doc),
+		...metadata,
 		spaceId: spaceId ?? doc.spaceId ?? null,
 		createdAt: doc.createdAt.toISOString(),
 		updatedAt: doc.updatedAt.toISOString(),
@@ -614,7 +616,13 @@ async function loadDocumentSummary(docId: string, timeoutMs: number) {
 		unsubscribe = Document.subscribe(
 			docId,
 			{ resolve: {}, onError: () => finish(null) },
-			doc => finish(doc),
+			doc => {
+				if (!needsMetadataBackfill(doc) || doc.content.$isLoaded)
+					return finish(doc)
+				void doc.$jazz
+					.ensureLoaded({ resolve: { content: true } })
+					.then(finish, () => finish(doc))
+			},
 		)
 		if (settled) unsubscribe()
 	})

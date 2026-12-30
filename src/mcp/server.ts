@@ -6,6 +6,7 @@ import {
 	deletePersonalDocument,
 	getDocumentTitle,
 	replaceDocumentContent,
+	syncDocumentMetadata,
 } from "@/app/features/documents"
 import { createSpaceDocument, Space } from "@/schema"
 import {
@@ -17,6 +18,7 @@ import {
 	resolveCommentThread,
 } from "@/app/features/comments"
 import { setDocumentTitle } from "@/cli/document-title"
+import { matchesDocument, readDocumentSummary } from "@/cli/document-discovery"
 import { connectionCredentialsSchema } from "./credentials"
 import { getMcpConfig } from "./config"
 import { openUserAccount, runWithUserAccount } from "./jazz"
@@ -28,6 +30,9 @@ let documentSummarySchema = z.object({
 	documentId: z.string(),
 	spaceId: z.string().optional(),
 	title: z.string(),
+	path: z.string().nullable(),
+	tags: z.array(z.string()),
+	pinned: z.boolean(),
 	updatedAt: z.string(),
 	revision: z.string(),
 })
@@ -72,7 +77,13 @@ function createAlkalyeServer(credential: string | undefined) {
 		{
 			title: "List documents",
 			description: "List the connected user’s documents and spaces.",
-			inputSchema: z.object({}),
+			inputSchema: z.object({
+				path: z
+					.string()
+					.optional()
+					.describe("Folder including its subfolders."),
+				tag: z.string().optional().describe("Exact tag, ignoring case."),
+			}),
 			...toolMetadata(
 				z.object({
 					personal: z.array(documentSummarySchema),
@@ -92,7 +103,7 @@ function createAlkalyeServer(credential: string | undefined) {
 				openWorldHint: false,
 			},
 		},
-		async () =>
+		async filter =>
 			withUser(credential, async account => {
 				let loaded = await account.$jazz.ensureLoaded({
 					resolve: {
@@ -116,24 +127,28 @@ function createAlkalyeServer(credential: string | undefined) {
 						space?.$isLoaded ? [space.$jazz.id] : [],
 					),
 				)
-				let personal = loaded.root.documents.flatMap(document =>
-					document?.$isLoaded &&
-					!document.deletedAt &&
-					(!document.spaceId || !sharedSpaceIds.has(document.spaceId))
-						? [documentSummary(document, undefined)]
-						: [],
-				)
+				let personal = loaded.root.documents
+					.flatMap(document =>
+						document?.$isLoaded &&
+						!document.deletedAt &&
+						(!document.spaceId || !sharedSpaceIds.has(document.spaceId))
+							? [documentSummary(document, undefined)]
+							: [],
+					)
+					.filter(doc => matchesDocument(doc, filter))
 				let spaces = (loaded.root.spaces ?? []).flatMap(space =>
 					space?.$isLoaded
 						? [
 								{
 									spaceId: space.$jazz.id,
 									name: space.name,
-									documents: space.documents.flatMap(document =>
-										document?.$isLoaded && !document.deletedAt
-											? [documentSummary(document, space.$jazz.id)]
-											: [],
-									),
+									documents: space.documents
+										.flatMap(document =>
+											document?.$isLoaded && !document.deletedAt
+												? [documentSummary(document, space.$jazz.id)]
+												: [],
+										)
+										.filter(doc => matchesDocument(doc, filter)),
 								},
 							]
 						: [],
@@ -149,15 +164,7 @@ function createAlkalyeServer(credential: string | undefined) {
 			description:
 				"Read a shared Alkalye document, including its current revision for conflict-safe editing.",
 			inputSchema: z.object({ documentId: z.string() }),
-			...toolMetadata(
-				z.object({
-					documentId: z.string(),
-					title: z.string(),
-					content: z.string(),
-					revision: z.string(),
-					updatedAt: z.string(),
-				}),
-			),
+			...toolMetadata(documentSummarySchema.extend({ content: z.string() })),
 			annotations: {
 				readOnlyHint: true,
 				destructiveHint: false,
@@ -171,7 +178,7 @@ function createAlkalyeServer(credential: string | undefined) {
 				let content = document.content.toString()
 				return toolResult({
 					documentId,
-					title: getDocumentTitle(content),
+					...readDocumentSummary(content),
 					content,
 					revision: documentRevision(content),
 					updatedAt: document.updatedAt.toISOString(),
@@ -218,6 +225,7 @@ function createAlkalyeServer(credential: string | undefined) {
 					return toolError("Document is being edited. Try again shortly.")
 				}
 				document.$jazz.set("updatedAt", new Date())
+				syncDocumentMetadata(document)
 				await sync()
 				return toolResult({
 					documentId,
@@ -334,6 +342,7 @@ function createAlkalyeServer(credential: string | undefined) {
 					return toolError("Document is being edited. Try again shortly.")
 				}
 				document.$jazz.set("updatedAt", new Date())
+				syncDocumentMetadata(document)
 				await sync()
 				return toolResult({
 					documentId,
@@ -586,7 +595,7 @@ function documentSummary(
 	let content = document.content.toString()
 	let summary = {
 		documentId: document.$jazz.id,
-		title: getDocumentTitle(content),
+		...readDocumentSummary(content),
 		updatedAt: document.updatedAt.toISOString(),
 		revision: documentRevision(content),
 	}

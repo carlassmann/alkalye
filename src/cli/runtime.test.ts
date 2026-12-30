@@ -12,6 +12,8 @@ import {
 	getEditHistory,
 } from "@/app/features/time-machine/lib/time-machine"
 import { Document, UserAccount } from "@/schema"
+import { matchesDocument } from "@/cli/document-discovery"
+import { setDocumentTitle } from "@/cli/document-title"
 import {
 	compactCliDocument,
 	replaceCliDocumentContent,
@@ -30,9 +32,38 @@ describe("CLI document loading", () => {
 	})
 
 	test("summarizes documents from metadata", async () => {
-		let doc = await createPersonalDocument(account, "# Fast title\n\nBody")
+		let doc = await createPersonalDocument(
+			account,
+			"---\npath: Work/Notes\ntags: Review, Q1\npinned: true\n---\n# Fast title\n\nBody",
+		)
+		let summary = summarizeDoc(doc)
+		expect(summary).toMatchObject({
+			title: "Fast title",
+			path: "Work/Notes",
+			tags: ["Review", "Q1"],
+			pinned: true,
+		})
+		expect(matchesDocument(summary, { path: "/Work/", tag: "review" })).toBe(
+			true,
+		)
+		expect(matchesDocument(summary, { path: "Work/Notes" })).toBe(true)
+		expect(matchesDocument(summary, { path: "Wor", tag: "Review" })).toBe(false)
+		expect(matchesDocument(summary, { path: "Work", tag: "view" })).toBe(false)
+		doc.$jazz.set("metadataUpdatedAt", new Date(0))
+		doc.$jazz.set("tags", ["stale"])
+		expect(summarizeDoc(doc).tags).toEqual(["Review", "Q1"])
+	})
 
-		expect(summarizeDoc(doc).title).toBe("Fast title")
+	test.each([
+		["---\ntitle: Draft\ntags: notes\n---\n# Body", "Draft"],
+		["---\r\npath: Work\r\n---\r\n\r\n## Draft\r\nBody\r\n", "Draft"],
+		["---\ntags: notes\n---\nDraft\n\n", "Draft"],
+	])("renames without changing unrelated Markdown: %s", (source, oldTitle) => {
+		let expected = source.replace(
+			oldTitle,
+			source.includes("\nDraft") ? "# Final\n\nDraft" : "Final",
+		)
+		expect(setDocumentTitle(source, "Final")).toBe(expected)
 	})
 
 	test("compacts content written through the CLI", async () => {

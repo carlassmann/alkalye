@@ -1,28 +1,25 @@
-import { parseFrontmatter } from "@/app/features/editor"
+import {
+	parseFrontmatter,
+	setFrontmatterField,
+} from "@/app/features/editor/lib/frontmatter"
 
 export { setDocumentTitle }
 
 function setDocumentTitle(content: string, title: string): string {
-	let nextTitle = title.trim()
+	let nextTitle = title.trim().replace(/[\r\n]+/g, " ")
 	if (!nextTitle) return content
 
-	let { frontmatter } = parseFrontmatter(content)
-	if (frontmatter?.title) {
-		return content.replace(
-			/^(---\s*\n[\s\S]*?\ntitle:\s*)(.+?)(\n[\s\S]*?---\n?)/m,
-			`$1${nextTitle}$3`,
-		)
+	let { frontmatter, body } = parseFrontmatter(content)
+	if (frontmatter && (frontmatter.title !== undefined || !body.trim())) {
+		return setFrontmatterField(content, "title", nextTitle)
 	}
 
-	let lines = content.split("\n")
-	for (let index = 0; index < lines.length; index++) {
-		let match = lines[index].match(/^(#{1,6}\s+)(.+)$/)
-		if (match) {
-			lines[index] = `${match[1]}${nextTitle}`
-			return lines.join("\n")
-		}
-		if (lines[index].trim() && !lines[index].startsWith("---")) break
+	let prefix = content.slice(0, content.length - body.length)
+	let heading = body.match(/^((?:[ \t]*\r?\n)*#{1,6}[ \t]+)[^\r\n]*/)
+	if (heading) {
+		return prefix + heading[1] + nextTitle + body.slice(heading[0].length)
 	}
 
-	return `# ${nextTitle}\n\n${content}`.trimEnd()
+	let newline = content.includes("\r\n") ? "\r\n" : "\n"
+	return prefix + `# ${nextTitle}` + (body ? newline + newline + body : "")
 }

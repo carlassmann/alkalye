@@ -200,16 +200,54 @@ describe("Alkalye MCP tool catalog", () => {
 		let readResult = z
 			.object({ revision: z.string() })
 			.parse(read.structuredContent)
+		let content =
+			"---\r\npath: Work/Notes\r\ntags: Review, docs\r\npinned: true\r\n---\r\n# Draft\r\nBody"
 		let updated = await client.callTool({
 			name: "update_document",
 			arguments: {
 				documentId: active.$jazz.id,
-				content: "# Active\n\nUpdated by ChatGPT",
+				content,
 				expectedRevision: readResult.revision,
 			},
 		})
 		expect(updated.isError).not.toBe(true)
-		expect(active.content.toString()).toBe("# Active\n\nUpdated by ChatGPT")
+		let metadata = {
+			path: "Work/Notes",
+			tags: ["Review", "docs"],
+			pinned: true,
+		}
+		expect(active).toMatchObject({ ...metadata, title: "Draft" })
+		let renamed = await client.callTool({
+			name: "rename_document",
+			arguments: {
+				documentId: active.$jazz.id,
+				expectedRevision: z
+					.object({ revision: z.string() })
+					.parse(updated.structuredContent).revision,
+				title: "Final",
+			},
+		})
+		expect(renamed.isError).not.toBe(true)
+		expect(active.title).toBe("Final")
+		expect(active.metadataUpdatedAt).toEqual(active.updatedAt)
+		expect(active.contentUpdatedAt).toEqual(active.updatedAt)
+		let filtered = await client.callTool({
+			name: "list_documents",
+			arguments: { path: "Work", tag: "review" },
+		})
+		expect(filtered.structuredContent).toMatchObject({
+			personal: [{ ...metadata, title: "Final" }],
+			spaces: [{ documents: [] }],
+		})
+		let final = await client.callTool({
+			name: "get_document",
+			arguments: { documentId: active.$jazz.id },
+		})
+		expect(final.structuredContent).toMatchObject({
+			...metadata,
+			title: "Final",
+			content: content.replace("Draft", "Final"),
+		})
 		let archivedRead = await client.callTool({
 			name: "get_document",
 			arguments: { documentId: archived.$jazz.id },
