@@ -104,11 +104,14 @@ let groups: Record<string, GroupDef> = {
 			{
 				heading: "Core commands",
 				items: [
-					["list", "List documents (--scope personal|all|space:<id>)"],
+					["list", "List documents (--scope personal|all|space:<id-or-name>)"],
+					["search", "Find text across personal and space documents"],
 					["get", "Show document metadata"],
 					["content", "Print raw document content (pipe-friendly)"],
 					["create", "Create a document"],
 					["update", "Replace document content"],
+					["append", "Append Markdown on a new line"],
+					["replace", "Replace one exact text match"],
 					["rename", "Rename document title"],
 					["move", "Move document to personal or space scope"],
 					["delete", "Soft-delete a document"],
@@ -350,7 +353,7 @@ let leaves: Record<string, LeafDef> = {
 		summary: "List documents.",
 		usage: "alkalye doc list [options]",
 		options: [
-			"--scope <scope>   personal (default), all, or space:<id>",
+			"--scope <scope>   personal (default), all, or space:<id-or-name>",
 			"--path <folder>   Include this folder and its subfolders",
 			"--tag <tag>       Match a whole tag, ignoring case",
 			"--deleted         Show deleted documents instead of active",
@@ -415,7 +418,7 @@ let leaves: Record<string, LeafDef> = {
 			"--content <str>       Inline content (supports \\n for newlines)",
 			"--content-file <f>    Read content from file",
 			"--stdin               Read content from stdin",
-			"--scope <scope>       personal (default) or space:<id>",
+			"--scope <scope>       personal (default) or space:<id-or-name>",
 			"--sync                Wait for remote sync",
 		],
 		examples: [
@@ -423,6 +426,30 @@ let leaves: Record<string, LeafDef> = {
 			"alkalye doc create --content-file draft.md",
 			'alkalye doc create --content "# Quick Note\\nSome text"',
 			"alkalye doc create --stdin --scope space:co_xyz < doc.md",
+		],
+	},
+	"doc search": {
+		summary:
+			"Find a literal phrase across all active documents, ignoring case. Returns the first matching line in up to 20 documents.",
+		usage: "alkalye doc search <query>",
+		examples: ['alkalye doc search "launch date" --json'],
+	},
+	"doc append": {
+		summary: "Append Markdown on a new line at the end of a document.",
+		usage: "alkalye doc append <doc-id> <content option>",
+		options: [
+			"--content <str>       Inline content (supports \\n for newlines)",
+			"--content-file <f>    Read content from file",
+			"--stdin               Read content from stdin",
+		],
+		examples: ['alkalye doc append co_xyz --content "Review on Friday"'],
+	},
+	"doc replace": {
+		summary:
+			"Replace one exact match. Include more context if the text repeats.",
+		usage: "alkalye doc replace <doc-id> --old <text> --new <text>",
+		examples: [
+			'alkalye doc replace co_xyz --old "path: Drafts" --new "path: Published"',
 		],
 	},
 	"doc update": {
@@ -448,7 +475,7 @@ let leaves: Record<string, LeafDef> = {
 	"doc move": {
 		summary: "Move document to personal or space scope.",
 		usage: "alkalye doc move <doc-id> --scope <scope>",
-		options: ["--scope <scope>   personal or space:<id>"],
+		options: ["--scope <scope>   personal or space:<id-or-name>"],
 		examples: [
 			"alkalye doc move co_xyz --scope space:co_abc",
 			"alkalye doc move co_xyz --scope personal",

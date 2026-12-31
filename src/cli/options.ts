@@ -101,7 +101,9 @@ let inviteGroupIdOption = Options.text("invite-group-id").pipe(
 	Options.withDescription("Invite group ID."),
 )
 let scopeOption = Options.optional(Options.text("scope")).pipe(
-	Options.withDescription("Document scope: personal, all, or space:<id>."),
+	Options.withDescription(
+		"Document scope: personal, all, or space:<id-or-name>.",
+	),
 )
 let deletedOption = Options.boolean("deleted").pipe(
 	Options.withDescription("Include deleted documents instead of active ones."),

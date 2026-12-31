@@ -1,5 +1,15 @@
 [
 	{
+		"id": 174,
+		"date": "2026-12-31",
+		"title": "Search notes and edit a passage from the CLI or MCP",
+		"notes": [
+			"Find a phrase across your documents, append Markdown or replace a single matching passage.",
+			"Use a space name when listing, creating or moving documents. MCP clients can now list and create spaces and move documents between them."
+		],
+		"pr": 87
+	},
+	{
 		"id": 173,
 		"date": "2026-12-30",
 		"title": "Find documents by folder and tag",

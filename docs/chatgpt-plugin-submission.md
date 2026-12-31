@@ -20,7 +20,7 @@
 
 **Long description**
 
-Use Alkalye from ChatGPT to find, read, create, edit, rename, and archive documents; work with comments; and rename spaces. Authorizing connects the hosted MCP server to your own Jazz account. ChatGPT has your existing permissions. The server receives your account key and can decrypt content as you. Disconnect clients from Alkalye Settings. Changes retain normal synchronization and revision-conflict protection.
+Use Alkalye from ChatGPT to search, read, create, edit, move and archive documents, work with comments, and list, create or rename spaces. Moving a document changes which space members can access it. Authorizing connects the hosted MCP server to your own Jazz account. ChatGPT has your existing permissions. The server receives your account key and can decrypt content as you. Disconnect clients from Alkalye Settings.
 
 **Release notes**
 
@@ -75,6 +75,12 @@ Enter the reviewer passphrase and the following instructions in the portal:
 | Tool                   | Read-only | Destructive | Idempotent | Open world |
 | ---------------------- | --------- | ----------- | ---------- | ---------- |
 | `list_documents`       | yes       | no          | yes        | no         |
+| `search_documents`     | yes       | no          | yes        | no         |
+| `append_document`      | no        | no          | no         | no         |
+| `replace_text`         | no        | yes         | no         | no         |
+| `move_document`        | no        | yes         | no         | no         |
+| `list_spaces`          | yes       | no          | yes        | no         |
+| `create_space`         | no        | no          | no         | no         |
 | `get_document`         | yes       | no          | yes        | no         |
 | `update_document`      | no        | yes         | no         | no         |
 | `create_document`      | no        | no          | no         | no         |

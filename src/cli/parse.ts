@@ -18,7 +18,7 @@ function parseScope(value: string | undefined) {
 		return { kind: "space" as const, spaceId }
 	}
 	throw new ValidationError({
-		message: "Scope must be personal, all, or space:<id>",
+		message: "Scope must be personal, all, or space:<id-or-name>",
 	})
 }
 
@@ -26,7 +26,7 @@ function parseDocScope(value: string | undefined) {
 	let scope = parseScope(value)
 	if (scope.kind === "all") {
 		throw new ValidationError({
-			message: "Scope must be personal or space:<id>",
+			message: "Scope must be personal or space:<id-or-name>",
 		})
 	}
 	return scope

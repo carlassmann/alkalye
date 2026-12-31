@@ -1,6 +1,25 @@
 import { describe, expect, test } from "vitest"
 import { interpretEscapes, parseScope, parseDocScope } from "@/cli/parse"
 import { ValidationError } from "@/cli/errors"
+import { appendText, replaceText, resolveSpace } from "@/cli/document-tools"
+
+describe("document tools", () => {
+	test("preserves line endings and literal replacement text", () => {
+		expect(appendText("a\r\nb", "c")).toBe("a\r\nb\r\nc")
+		expect(appendText("a\n", "b")).toBe("a\nb")
+		expect(replaceText("a.b", ".", "$&")).toBe("a$&b")
+		expect(() => replaceText("aaa", "aa", "b")).toThrow("more than once")
+		expect(() => replaceText("abc", "", "b")).toThrow("Provide text")
+	})
+
+	test("uses IDs before names and refuses ambiguous destinations", () => {
+		let first = { $jazz: { id: "co_zA" }, name: "Team" }
+		let second = { $jazz: { id: "co_zB" }, name: " team " }
+		expect(resolveSpace([first, second], "co_zB")).toBe(second)
+		expect(() => resolveSpace([first, second], "TEAM")).toThrow("co_zA, co_zB")
+		expect(() => resolveSpace([first], "Missing")).toThrow("Space not found")
+	})
+})
 
 describe("interpretEscapes", () => {
 	test("converts \\n to newline", () => {

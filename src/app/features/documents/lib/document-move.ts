@@ -58,11 +58,22 @@ async function moveDocumentToSpace(opts: MoveDocumentOptions): Promise<void> {
 		: null
 	let targetSpaceGroup = targetSpace ? getRequiredSpaceGroup(targetSpace) : null
 
-	removeFromCurrentList(me, doc, sourceSpace)
-
 	let loadedDoc = await doc.$jazz.ensureLoaded({
 		resolve: { content: true, assets: { $each: true } },
 	})
+	if (doc.deletedAt) throw new Error("Document is archived")
+	if (doc.spaceId !== currentSpaceId) throw new Error("Source space changed")
+	if (currentSpaceId === destination?.id) return
+	if (docGroup.getRoleOf(me.$jazz.id) !== "admin")
+		throw new Error("Moving a document requires document admin access")
+	for (let group of [sourceSpaceGroup, targetSpaceGroup]) {
+		if (!group) continue
+		let role = group.getRoleOf(me.$jazz.id)
+		if (role !== "admin" && role !== "manager" && role !== "writer")
+			throw new Error("You do not have write access")
+	}
+
+	removeFromCurrentList(me, doc, sourceSpace)
 
 	if (
 		sourceSpaceGroup &&

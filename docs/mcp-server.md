@@ -9,7 +9,7 @@ Alkalye exposes an OAuth-protected remote MCP server at `https://www.alkalye.com
 3. The server encrypts the credentials with `ALKALYE_MCP_TOKEN_KEY` and creates a private, revocable connection in the user's Jazz root.
 4. MCP tools open that same Jazz account. Existing group permissions apply, including documents shared with a non-admin user. Edits and comments belong to the user.
 
-There are no MCP roles or document/space grants. Connected clients have the user's permissions, including future shared documents. The available tools cover documents, comments, and space renaming; they do not expose every app feature.
+There are no MCP roles or document/space grants. Connected clients have the user's permissions, including future shared documents. Moving a document changes access for members of the source and destination spaces.
 
 The server can decrypt the wrapped account secret and content. This is remote execution, not browser-only end-to-end encryption. Tool results are disclosed to the connected client/provider. Disconnect stops future requests; it cannot erase previously disclosed content or revoke a secret already copied by the server operator.
 
@@ -30,10 +30,17 @@ OAuth uses PKCE S256 and binds client ID, redirect URI, resource, and scope. Cli
 
 ## Tool surface
 
-- `list_documents` returns folder (`path`, null at root), `tags` and `pinned` with each summary. Filter by `path` (includes subfolders), `tag` (exact, case-insensitive), or both.
+Use a space ID or a unique name in `spaceId`. Names ignore case and surrounding whitespace. If several spaces match, choose an ID from `list_spaces`. Folder paths, tags and pinning live in Markdown frontmatter (`path: Work/Notes`, `tags: review, team`, `pinned: true`). Preserve other fields when editing.
+
+- `list_spaces` returns names and IDs without document bodies.
+- `create_space` creates a space with a welcome note.
+- `move_document` requires document admin access and write access to the spaces involved. Use `spaceId: null` for personal.
+- `search_documents` finds a literal phrase across active Markdown, ignoring case. Results include a line number and up to 240 characters from the first matching line per document, up to 20 documents.
+- `list_documents` returns folder (`path`, null at root), `tags` and `pinned` with each summary. Filter by `path` (includes subfolders), `tag` (exact, case-insensitive), or both. Omit `spaceId` for all documents, pass `null` for personal or specify one space.
 - `get_document` returns the same metadata alongside the Markdown and revision.
 - `create_document` personally or in a writable space
 - `update_document` with mandatory revision precondition
+- `append_document` adds `content` on a new line. `replace_text` replaces exactly one occurrence of `oldText` with `newText`. Both require `expectedRevision` from the last read or edit.
 - `rename_document` with mandatory revision precondition
 - `archive_document`
 - `list_comments`
