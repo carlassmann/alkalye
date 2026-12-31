@@ -88,15 +88,21 @@ describe("Alkalye MCP tool catalog", () => {
 
 		expect(tools.map(tool => tool.name)).toEqual([
 			"list_documents",
+			"search_documents",
 			"get_document",
 			"update_document",
+			"append_document",
+			"replace_text",
 			"create_document",
 			"rename_document",
+			"move_document",
 			"archive_document",
 			"list_comments",
 			"add_comment",
 			"reply_to_comment",
 			"set_comment_resolved",
+			"list_spaces",
+			"create_space",
 			"rename_space",
 		])
 		for (let tool of tools) {
@@ -116,29 +122,13 @@ describe("Alkalye MCP tool catalog", () => {
 		}
 	})
 
-	it("uses the user’s Jazz permissions, hides archived documents, and creates personally", async () => {
+	async function connectUser() {
 		await setupJazzTestSync()
 		let account = await createJazzTestAccount({
 			isCurrentActiveAccount: true,
 			AccountSchema: UserAccount,
 		})
 		setActiveAccount(account)
-		let active = await createPersonalDocument(account, "# Active\n\nHello")
-		let archived = await createPersonalDocument(account, "# Archived")
-		archived.$jazz.set("deletedAt", new Date())
-		let spaceDocument = await createPersonalDocument(
-			account,
-			"# Space document",
-		)
-		let loaded = await account.$jazz.ensureLoaded({
-			resolve: { root: { documents: true, spaces: true } },
-		})
-		let space = createSpace("Team", loaded.root)
-		spaceDocument.$jazz.set("spaceId", space.$jazz.id)
-		let loadedSpace = await space.$jazz.ensureLoaded({
-			resolve: { documents: { $each: { content: true } } },
-		})
-		loadedSpace.documents.$jazz.push(spaceDocument)
 		jazzMocks.runWithUserAccount.mockImplementation(
 			async (
 				_syncServer: string,
@@ -160,6 +150,122 @@ describe("Alkalye MCP tool catalog", () => {
 			await client.close()
 			await server.close()
 		}
+		return { client, account }
+	}
+
+	it("creates and finds spaces as the connected user and moves documents by name or ID", async () => {
+		let { client, account } = await connectUser()
+		let other = await createJazzTestAccount({ AccountSchema: UserAccount })
+		setActiveAccount(other)
+		let created = await client.callTool({
+			name: "create_space",
+			arguments: { name: "Team" },
+		})
+		let { spaceId } = z
+			.object({ spaceId: z.string() })
+			.parse(created.structuredContent)
+		let list = await client.callTool({ name: "list_spaces", arguments: {} })
+		expect(list.structuredContent).toMatchObject({
+			spaces: [{ spaceId, name: "Team" }],
+		})
+		let doc = await client.callTool({
+			name: "create_document",
+			arguments: { spaceId: "team", content: "# Plan" },
+		})
+		let { documentId } = z
+			.object({ documentId: z.string(), spaceId: z.literal(spaceId) })
+			.parse(doc.structuredContent)
+		let move = (target: string | null) =>
+			client.callTool({
+				name: "move_document",
+				arguments: { documentId, spaceId: target },
+			})
+		expect((await move(null)).structuredContent).toMatchObject({
+			spaceId: null,
+		})
+		expect((await move(" TEAM ")).structuredContent).toMatchObject({ spaceId })
+		let docs = await client.callTool({
+			name: "list_documents",
+			arguments: { spaceId: "Team" },
+		})
+		expect(docs.structuredContent).toMatchObject({
+			personal: [],
+			spaces: [
+				{
+					spaceId,
+					documents: expect.arrayContaining([
+						expect.objectContaining({ documentId }),
+					]),
+				},
+			],
+		})
+		await client.callTool({ name: "create_space", arguments: { name: "team" } })
+		expect((await move("Team")).isError).toBe(true)
+		expect((await move(spaceId)).structuredContent).toMatchObject({ spaceId })
+		setActiveAccount(account)
+	})
+
+	it("searches live documents and applies only unique, revision-checked edits", async () => {
+		let { client, account } = await connectUser()
+		let doc = await createPersonalDocument(account, "# Plan\nOne One")
+		let archived = await createPersonalDocument(account, "# Ship it")
+		archived.$jazz.set("deletedAt", new Date())
+		let documentId = doc.$jazz.id
+		let read = await client.callTool({
+			name: "get_document",
+			arguments: { documentId },
+		})
+		let schema = z.object({ revision: z.string() })
+		let expectedRevision = schema.parse(read.structuredContent).revision
+		let append = () =>
+			client.callTool({
+				name: "append_document",
+				arguments: { documentId, expectedRevision, content: "Ship it" },
+			})
+		let appended = await append()
+		expect((await append()).isError).toBe(true)
+		expectedRevision = schema.parse(appended.structuredContent).revision
+		let replace = (oldText: string) =>
+			client.callTool({
+				name: "replace_text",
+				arguments: {
+					documentId,
+					expectedRevision,
+					oldText,
+					newText: "Ship it today",
+				},
+			})
+		expect((await replace("One")).isError).toBe(true)
+		expect((await replace("missing")).isError).toBe(true)
+		expect((await replace("Ship it")).isError).not.toBe(true)
+		expect(doc.content.toString()).toBe("# Plan\nOne One\nShip it today")
+		let result = await client.callTool({
+			name: "search_documents",
+			arguments: { query: "SHIP IT" },
+		})
+		expect(result.structuredContent).toMatchObject({
+			matches: [{ documentId, line: 3, text: "Ship it today" }],
+		})
+	})
+
+	it("uses the user’s Jazz permissions, hides archived documents, and creates personally", async () => {
+		let { client, account } = await connectUser()
+		let active = await createPersonalDocument(account, "# Active\n\nHello")
+		let archived = await createPersonalDocument(account, "# Archived")
+		archived.$jazz.set("deletedAt", new Date())
+		let spaceDocument = await createPersonalDocument(
+			account,
+			"# Space document",
+		)
+		let loaded = await account.$jazz.ensureLoaded({
+			resolve: { root: { documents: true, spaces: true } },
+		})
+		let space = createSpace("Team", loaded.root)
+		spaceDocument.$jazz.set("spaceId", space.$jazz.id)
+		let loadedSpace = await space.$jazz.ensureLoaded({
+			resolve: { documents: { $each: { content: true } } },
+		})
+		loadedSpace.documents.$jazz.push(spaceDocument)
 
 		let listed = await client.callTool({
 			name: "list_documents",
@@ -334,6 +440,12 @@ describe("Alkalye MCP tool catalog", () => {
 			arguments: { documentId: writer.$jazz.id },
 		})
 		expect(writerArchive.isError).toBe(true)
+		let denied = await client.callTool({
+			name: "move_document",
+			arguments: { documentId: writer.$jazz.id, spaceId: space.$jazz.id },
+		})
+		expect(denied.isError).toBe(true)
+		expect(writer.spaceId).toBeUndefined()
 		expect(writer.deletedAt).toBeUndefined()
 		let privateRead = await client.callTool({
 			name: "get_document",

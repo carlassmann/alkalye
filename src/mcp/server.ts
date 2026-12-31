@@ -5,10 +5,20 @@ import {
 	createPersonalDocument,
 	deletePersonalDocument,
 	getDocumentTitle,
+	moveDocumentToSpace,
 	replaceDocumentContent,
 	syncDocumentMetadata,
 } from "@/app/features/documents"
-import { createSpaceDocument, Space } from "@/schema"
+import { createSpace } from "@/schema"
+import {
+	appendText,
+	createSpaceScopedDoc,
+	DocumentToolError,
+	loadDocuments,
+	replaceText,
+	resolveSpace,
+	searchDocuments,
+} from "@/cli/document-tools"
 import {
 	addCommentReply,
 	createCommentThreadFromQuote,
@@ -35,6 +45,22 @@ let documentSummarySchema = z.object({
 	pinned: z.boolean(),
 	updatedAt: z.string(),
 	revision: z.string(),
+})
+let spaceReference = z
+	.string()
+	.trim()
+	.min(1)
+	.describe("Space ID or unique space name.")
+let spaceSchema = z.object({ spaceId: z.string(), name: z.string() })
+let editInput = z.object({
+	documentId: z.string(),
+	expectedRevision: z.string(),
+})
+let editOutput = z.object({
+	documentId: z.string(),
+	revision: z.string(),
+	updatedAt: z.string(),
+	title: z.string(),
 })
 let commentReplySchema = z.object({
 	replyId: z.string(),
@@ -68,7 +94,7 @@ function createAlkalyeServer(credential: string | undefined) {
 		},
 		{
 			instructions:
-				"Act as the connected user, with their existing Jazz permissions. Read before editing and pass the returned revision to every update.",
+				"Act as the connected user. Read before editing and pass the returned revision. Folders, comma-separated tags and pinning are Markdown frontmatter fields: path, tags and pinned. Preserve unrelated fields. Use list_spaces for destinations; moving a document changes who can access it.",
 		},
 	)
 
@@ -83,6 +109,10 @@ function createAlkalyeServer(credential: string | undefined) {
 					.optional()
 					.describe("Folder including its subfolders."),
 				tag: z.string().optional().describe("Exact tag, ignoring case."),
+				spaceId: spaceReference
+					.nullable()
+					.optional()
+					.describe("ID or unique name, null for personal, omit for all."),
 			}),
 			...toolMetadata(
 				z.object({
@@ -96,64 +126,94 @@ function createAlkalyeServer(credential: string | undefined) {
 					),
 				}),
 			),
-			annotations: {
-				readOnlyHint: true,
-				destructiveHint: false,
-				idempotentHint: true,
-				openWorldHint: false,
-			},
+			annotations: readAnnotations(),
 		},
 		async filter =>
 			withUser(credential, async account => {
-				let loaded = await account.$jazz.ensureLoaded({
-					resolve: {
-						root: {
-							documents: {
-								$each: { content: true, $onError: "catch" },
-							},
-							spaces: {
-								$each: {
-									documents: {
-										$each: { content: true, $onError: "catch" },
-									},
-									$onError: "catch",
-								},
+				let available = await userSpaces(account)
+				let targets = filter.spaceId
+					? [resolveSpace(available, filter.spaceId)]
+					: available
+				let personal = []
+				if (!filter.spaceId) {
+					let { root } = await account.$jazz.ensureLoaded({
+						resolve: {
+							root: {
+								documents: { $each: { content: true, $onError: "catch" } },
 							},
 						},
-					},
-				})
-				let sharedSpaceIds = new Set(
-					(loaded.root.spaces ?? []).flatMap(space =>
-						space?.$isLoaded ? [space.$jazz.id] : [],
-					),
-				)
-				let personal = loaded.root.documents
-					.flatMap(document =>
-						document?.$isLoaded &&
-						!document.deletedAt &&
-						(!document.spaceId || !sharedSpaceIds.has(document.spaceId))
-							? [documentSummary(document, undefined)]
-							: [],
-					)
-					.filter(doc => matchesDocument(doc, filter))
-				let spaces = (loaded.root.spaces ?? []).flatMap(space =>
-					space?.$isLoaded
-						? [
-								{
-									spaceId: space.$jazz.id,
-									name: space.name,
-									documents: space.documents
-										.flatMap(document =>
-											document?.$isLoaded && !document.deletedAt
-												? [documentSummary(document, space.$jazz.id)]
-												: [],
-										)
-										.filter(doc => matchesDocument(doc, filter)),
-								},
-							]
-						: [],
-				)
+					})
+					let shared = new Set(available.map(space => space.$jazz.id))
+					personal = root.documents
+						.flatMap(doc =>
+							doc?.$isLoaded &&
+							!doc.deletedAt &&
+							(!doc.spaceId || !shared.has(doc.spaceId))
+								? [documentSummary(doc, undefined)]
+								: [],
+						)
+						.filter(doc => matchesDocument(doc, filter))
+				}
+				let spaces =
+					filter.spaceId === null
+						? []
+						: await Promise.all(
+								targets.map(async space => {
+									let { documents } = await space.$jazz.ensureLoaded({
+										resolve: {
+											documents: {
+												$each: { content: true, $onError: "catch" },
+											},
+										},
+									})
+									let spaceId = space.$jazz.id
+									return {
+										spaceId,
+										name: space.name,
+										documents: documents
+											.flatMap(doc =>
+												doc?.$isLoaded && !doc.deletedAt
+													? [documentSummary(doc, spaceId)]
+													: [],
+											)
+											.filter(doc => matchesDocument(doc, filter)),
+									}
+								}),
+							)
 				return toolResult({ personal, spaces })
+			}),
+	)
+
+	server.registerTool(
+		"search_documents",
+		{
+			title: "Search documents",
+			description:
+				"Search active Markdown across personal documents and spaces, ignoring case. Returns the first matching line per document, up to 20 documents.",
+			inputSchema: z.object({ query: z.string().trim().min(1) }),
+			...toolMetadata(
+				z.object({
+					matches: z.array(
+						z.object({
+							documentId: z.string(),
+							title: z.string(),
+							line: z.number(),
+							text: z.string(),
+						}),
+					),
+				}),
+			),
+			annotations: readAnnotations(),
+		},
+		async ({ query }) =>
+			withUser(credential, async account => {
+				let results = await searchDocuments(account, query)
+				return toolResult({
+					matches: results.map(({ docId, ...match }) => ({
+						documentId: docId,
+						...match,
+					})),
+				})
 			}),
 	)
 
@@ -165,12 +225,7 @@ function createAlkalyeServer(credential: string | undefined) {
 				"Read a shared Alkalye document, including its current revision for conflict-safe editing.",
 			inputSchema: z.object({ documentId: z.string() }),
 			...toolMetadata(documentSummarySchema.extend({ content: z.string() })),
-			annotations: {
-				readOnlyHint: true,
-				destructiveHint: false,
-				idempotentHint: true,
-				openWorldHint: false,
-			},
+			annotations: readAnnotations(),
 		},
 		async ({ documentId }) =>
 			withUser(credential, async account => {
@@ -186,53 +241,79 @@ function createAlkalyeServer(credential: string | undefined) {
 			}),
 	)
 
-	server.registerTool(
-		"update_document",
-		{
-			title: "Update document",
-			description:
-				"Replace a shared document only if its revision still matches the last read. Preserves anchored comments.",
-			inputSchema: z.object({
-				documentId: z.string(),
-				content: z.string(),
-				expectedRevision: z.string(),
-			}),
-			...toolMetadata(
-				z.object({
-					documentId: z.string(),
-					revision: z.string(),
-					updatedAt: z.string(),
-				}),
-			),
-			annotations: {
-				readOnlyHint: false,
-				destructiveHint: true,
-				idempotentHint: false,
-				openWorldHint: false,
-			},
-		},
-		async ({ documentId, content, expectedRevision }) =>
-			withUser(credential, async (account, sync) => {
-				let document = await findUserDocument(account, documentId)
-				requireWriteAccess(document.$jazz.owner, account.$jazz.id)
-				let currentContent = document.content.toString()
-				if (documentRevision(currentContent) !== expectedRevision) {
-					return toolError(
-						"Document changed since it was read. Read it again before editing.",
-					)
-				}
+	function editDocument(
+		{ documentId, expectedRevision }: z.infer<typeof editInput>,
+		edit: (current: string) => string,
+	) {
+		return withUser(credential, async (account, sync) => {
+			let document = await findUserDocument(account, documentId)
+			requireWriteAccess(document.$jazz.owner, account.$jazz.id)
+			let current = document.content.toString()
+			if (documentRevision(current) !== expectedRevision) {
+				return toolError(
+					"Document changed since it was read. Read it again before editing.",
+				)
+			}
+			let content = edit(current)
+			if (current !== content) {
 				if (!(await replaceDocumentContent(document, content))) {
 					return toolError("Document is being edited. Try again shortly.")
 				}
 				document.$jazz.set("updatedAt", new Date())
 				syncDocumentMetadata(document)
 				await sync()
-				return toolResult({
-					documentId,
-					revision: documentRevision(content),
-					updatedAt: document.updatedAt.toISOString(),
-				})
+			}
+			return toolResult({
+				documentId,
+				title: getDocumentTitle(content),
+				revision: documentRevision(content),
+				updatedAt: document.updatedAt.toISOString(),
+			})
+		})
+	}
+
+	server.registerTool(
+		"update_document",
+		{
+			title: "Update document",
+			description:
+				"Replace a shared document only if its revision still matches the last read. Preserves anchored comments.",
+			inputSchema: editInput.extend({ content: z.string() }),
+			...toolMetadata(editOutput),
+			annotations: writeAnnotations(true),
+		},
+		args => editDocument(args, () => args.content),
+	)
+
+	server.registerTool(
+		"append_document",
+		{
+			title: "Append to document",
+			description: "Append Markdown on a new line at the end of a document.",
+			inputSchema: editInput.extend({ content: z.string().min(1) }),
+			...toolMetadata(editOutput),
+			annotations: writeAnnotations(false),
+		},
+		args => editDocument(args, current => appendText(current, args.content)),
+	)
+
+	server.registerTool(
+		"replace_text",
+		{
+			title: "Replace text",
+			description:
+				"Replace one exact occurrence in the Markdown. Include enough context to make it unique.",
+			inputSchema: editInput.extend({
+				oldText: z.string().min(1),
+				newText: z.string(),
 			}),
+			...toolMetadata(editOutput),
+			annotations: writeAnnotations(true),
+		},
+		args =>
+			editDocument(args, current =>
+				replaceText(current, args.oldText, args.newText),
+			),
 	)
 
 	server.registerTool(
@@ -242,7 +323,7 @@ function createAlkalyeServer(credential: string | undefined) {
 			description:
 				"Create a personal document, or pass spaceId to create in one of the user’s spaces.",
 			inputSchema: z.object({
-				spaceId: z.string().optional(),
+				spaceId: spaceReference.optional(),
 				content: z.string(),
 			}),
 			...toolMetadata(
@@ -253,54 +334,20 @@ function createAlkalyeServer(credential: string | undefined) {
 					revision: z.string(),
 				}),
 			),
-			annotations: {
-				readOnlyHint: false,
-				destructiveHint: false,
-				idempotentHint: false,
-				openWorldHint: false,
-			},
+			annotations: writeAnnotations(false),
 		},
 		async ({ spaceId, content }) =>
 			withUser(credential, async (account, sync) => {
-				if (!spaceId) {
-					let document = await createPersonalDocument(account, content)
-					await sync()
-					return toolResult({
-						documentId: document.$jazz.id,
-						title: getDocumentTitle(content),
-						revision: documentRevision(content),
-					})
-				}
-				let loaded = await account.$jazz.ensureLoaded({
-					resolve: {
-						root: {
-							spaces: {
-								$each: { documents: true, $onError: "catch" },
-							},
-						},
-					},
-				})
-				let space = (loaded.root.spaces ?? []).find(
-					candidate => candidate?.$jazz.id === spaceId,
-				)
-				if (!space?.$isLoaded) throw new Error("Space not found")
-				let writableSpace = await Space.load(spaceId, {
-					resolve: { documents: true },
-					loadAs: account,
-				})
-				if (!writableSpace.$isLoaded) throw new Error("Space is unavailable")
-				requireWriteAccess(writableSpace.$jazz.owner, account.$jazz.id)
-				let document = createSpaceDocument(
-					writableSpace.$jazz.owner,
-					writableSpace.$jazz.id,
-					content,
-					account,
-				)
-				writableSpace.documents.$jazz.push(document)
+				let space = spaceId
+					? resolveSpace(await userSpaces(account), spaceId)
+					: null
+				let document = space
+					? await createSpaceScopedDoc(account, space.$jazz.id, content)
+					: await createPersonalDocument(account, content)
 				await sync()
 				return toolResult({
 					documentId: document.$jazz.id,
-					spaceId,
+					spaceId: space?.$jazz.id,
 					title: getDocumentTitle(content),
 					revision: documentRevision(content),
 				})
@@ -313,42 +360,56 @@ function createAlkalyeServer(credential: string | undefined) {
 			title: "Rename document",
 			description:
 				"Change a shared document's Markdown title using a conflict-safe revision check.",
-			inputSchema: z.object({
-				documentId: z.string(),
-				title: z.string().min(1).max(200),
-				expectedRevision: z.string(),
+			inputSchema: editInput.extend({
+				title: z.string().trim().min(1).max(200),
 			}),
-			...toolMetadata(
-				z.object({
-					documentId: z.string(),
-					title: z.string(),
-					revision: z.string(),
-				}),
-			),
+			...toolMetadata(editOutput),
 			annotations: writeAnnotations(false),
 		},
-		async ({ documentId, title, expectedRevision }) =>
+		args =>
+			editDocument(args, current => setDocumentTitle(current, args.title)),
+	)
+
+	server.registerTool(
+		"move_document",
+		{
+			title: "Move document",
+			description:
+				"Move a document you administer to a writable space or to personal (spaceId: null). This changes access for space members.",
+			inputSchema: z.object({
+				documentId: z.string(),
+				spaceId: spaceReference.nullable(),
+			}),
+			...toolMetadata(
+				z.object({ documentId: z.string(), spaceId: z.string().nullable() }),
+			),
+			annotations: writeAnnotations(true),
+		},
+		async ({ documentId, spaceId }) =>
 			withUser(credential, async (account, sync) => {
 				let document = await findUserDocument(account, documentId)
-				requireWriteAccess(document.$jazz.owner, account.$jazz.id)
-				let content = document.content.toString()
-				if (documentRevision(content) !== expectedRevision) {
-					return toolError(
-						"Document changed since it was read. Read it again before renaming.",
-					)
-				}
-				let nextContent = setDocumentTitle(content, title)
-				if (!(await replaceDocumentContent(document, nextContent))) {
-					return toolError("Document is being edited. Try again shortly.")
-				}
-				document.$jazz.set("updatedAt", new Date())
-				syncDocumentMetadata(document)
-				await sync()
-				return toolResult({
-					documentId,
-					title: getDocumentTitle(nextContent),
-					revision: documentRevision(nextContent),
+				let loaded = await account.$jazz.ensureLoaded({
+					resolve: {
+						root: {
+							documents: true,
+							spaces: { $each: { documents: true, $onError: "catch" } },
+						},
+					},
 				})
+				let spaces = (loaded.root.spaces ?? []).flatMap(space =>
+					space?.$isLoaded ? [space] : [],
+				)
+				let target = spaceId === null ? null : resolveSpace(spaces, spaceId)
+				await moveDocumentToSpace({
+					doc: document,
+					currentSpaceId: document.spaceId,
+					destination: target
+						? { id: target.$jazz.id, name: target.name }
+						: null,
+					me: loaded,
+				})
+				await sync()
+				return toolResult({ documentId, spaceId: document.spaceId ?? null })
 			}),
 	)
 
@@ -487,33 +548,68 @@ function createAlkalyeServer(credential: string | undefined) {
 	)
 
 	server.registerTool(
+		"list_spaces",
+		{
+			title: "List spaces",
+			description:
+				"List the connected user's spaces and IDs without loading their documents.",
+			inputSchema: z.object({}),
+			...toolMetadata(z.object({ spaces: z.array(spaceSchema) })),
+			annotations: readAnnotations(),
+		},
+		async () =>
+			withUser(credential, async account => {
+				let spaces = await userSpaces(account)
+				return toolResult({
+					spaces: spaces.map(space => ({
+						spaceId: space.$jazz.id,
+						name: space.name,
+					})),
+				})
+			}),
+	)
+
+	server.registerTool(
+		"create_space",
+		{
+			title: "Create space",
+			description:
+				"Create a space with a welcome document in the connected user's account.",
+			inputSchema: z.object({ name: z.string().trim().min(1).max(100) }),
+			...toolMetadata(spaceSchema),
+			annotations: writeAnnotations(false),
+		},
+		async ({ name }) =>
+			withUser(credential, async (account, sync) => {
+				let loaded = await account.$jazz.ensureLoaded({
+					resolve: { root: { spaces: true } },
+				})
+				let space = createSpace(name, loaded.root)
+				await sync()
+				return toolResult({ spaceId: space.$jazz.id, name: space.name })
+			}),
+	)
+
+	server.registerTool(
 		"rename_space",
 		{
 			title: "Rename space",
 			description: "Rename a space when you have write access.",
 			inputSchema: z.object({
-				spaceId: z.string(),
-				name: z.string().min(1).max(100),
+				spaceId: spaceReference,
+				name: z.string().trim().min(1).max(100),
 			}),
-			...toolMetadata(z.object({ spaceId: z.string(), name: z.string() })),
+			...toolMetadata(spaceSchema),
 			annotations: writeAnnotations(false),
 		},
 		async ({ spaceId, name }) =>
 			withUser(credential, async (account, sync) => {
-				let loaded = await account.$jazz.ensureLoaded({
-					resolve: { root: { spaces: true } },
-				})
-				let reference = (loaded.root.spaces ?? []).find(
-					space => space?.$jazz.id === spaceId,
-				)
-				if (!reference) throw new Error("Space not found")
-				let space = await Space.load(spaceId, { loadAs: account })
-				if (!space.$isLoaded) throw new Error("Space is unavailable")
+				let space = resolveSpace(await userSpaces(account), spaceId)
 				requireWriteAccess(space.$jazz.owner, account.$jazz.id)
 				space.$jazz.set("name", name)
 				space.$jazz.set("updatedAt", new Date())
 				await sync()
-				return toolResult({ spaceId, name })
+				return toolResult({ spaceId: space.$jazz.id, name })
 			}),
 	)
 
@@ -523,7 +619,7 @@ function createAlkalyeServer(credential: string | undefined) {
 async function withUser(
 	credential: string | undefined,
 	operation: (
-		account: Awaited<ReturnType<typeof openUserAccount>>["account"],
+		account: User,
 		sync: () => Promise<void>,
 	) => Promise<ReturnType<typeof toolResult> | ReturnType<typeof toolError>>,
 ) {
@@ -551,30 +647,20 @@ async function withUser(
 	}
 }
 
-async function findUserDocument(
-	account: Awaited<ReturnType<typeof openUserAccount>>["account"],
-	documentId: string,
-) {
+type User = Awaited<ReturnType<typeof openUserAccount>>["account"]
+
+async function userSpaces(account: User) {
 	let loaded = await account.$jazz.ensureLoaded({
-		resolve: {
-			root: {
-				documents: { $each: { $onError: "catch" } },
-				spaces: {
-					$each: {
-						documents: { $each: { $onError: "catch" } },
-						$onError: "catch",
-					},
-				},
-			},
-		},
+		resolve: { root: { spaces: { $each: { $onError: "catch" } } } },
 	})
-	let candidates = [
-		...loaded.root.documents.values(),
-		...(loaded.root.spaces ?? []).flatMap(space =>
-			space?.$isLoaded ? [...space.documents.values()] : [],
-		),
-	]
-	let reference = candidates.find(document => document?.$jazz.id === documentId)
+	return (loaded.root.spaces ?? []).flatMap(space =>
+		space?.$isLoaded ? [space] : [],
+	)
+}
+
+async function findUserDocument(account: User, documentId: string) {
+	let documents = await loadDocuments(account)
+	let reference = documents.find(document => document?.$jazz.id === documentId)
 	if (!reference?.$isLoaded) throw new Error("Document not found")
 	let document = await reference.$jazz.ensureLoaded({
 		resolve: { content: true, comments: { $each: { replies: true } } },
@@ -610,9 +696,12 @@ function publicToolError(error: unknown) {
 }
 
 function isPublicToolError(error: unknown): error is Error {
+	if (error instanceof DocumentToolError) return true
 	if (!(error instanceof Error)) return false
 	let safeMessages = new Set([
 		"You do not have write access",
+		"Moving a document requires document admin access",
+		"Source space changed",
 		"MCP connection is disconnected",
 		"Space not found",
 		"Space is unavailable",

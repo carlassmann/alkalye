@@ -4,12 +4,11 @@ import process from "node:process"
 import { Effect } from "effect"
 import * as Option from "effect/Option"
 import { co } from "jazz-tools"
-import { createPersonalDocument } from "@/app/features/documents"
 import { needsMetadataBackfill } from "@/app/features/documents/lib/metadata"
 import { readDocumentSummary } from "@/cli/document-discovery"
+import { DocumentToolError, resolveSpace } from "@/cli/document-tools"
 import { compactDocumentContent } from "@/app/features/documents/lib/document-generations"
 import { replaceDocumentContent } from "@/app/features/documents"
-import { moveDocumentToSpace } from "@/app/features/documents"
 import { parseInviteLink } from "@/app/features/sharing"
 import { parseSpaceInviteLink } from "@/app/features/spaces"
 import { resolveCliConfig } from "@/cli/config"
@@ -42,7 +41,7 @@ export {
 	loadDocumentForMutation,
 	loadDocumentMetadata,
 	findSpace,
-	createSpaceScopedDoc,
+	resolveSpaceScope,
 	summarizeDoc,
 	syncMutation,
 	readRequiredContentInput,
@@ -279,19 +278,11 @@ function findSpace(account: LoadedAccount, spaceId: string) {
 	return space
 }
 
-async function createSpaceScopedDoc(
-	account: LoadedAccount,
-	spaceId: string,
-	content: string,
-) {
-	let space = findSpace(account, spaceId)
-	let doc = await createPersonalDocument(account, content)
-	await moveDocumentToSpace({
-		doc,
-		destination: { id: space.$jazz.id, name: space.name },
-		me: account,
-	})
-	return doc
+function resolveSpaceScope(account: LoadedAccount, reference: string) {
+	let spaces = (account.root.spaces ?? []).flatMap(space =>
+		space?.$isLoaded ? [space] : [],
+	)
+	return resolveSpace(spaces, reference)
 }
 
 function summarizeDoc(
@@ -399,6 +390,8 @@ function getOptionString(value: Option.Option<string> | undefined) {
 }
 
 function normalizeCliError(error: unknown) {
+	if (error instanceof DocumentToolError)
+		return new ValidationError({ message: error.message })
 	if (
 		error instanceof CliUsageError ||
 		error instanceof ValidationError ||
@@ -435,7 +428,7 @@ function collectDocsForScope(
 	includeInactive: boolean,
 ) {
 	if (scope.kind === "space") {
-		let space = findSpace(account, scope.spaceId)
+		let space = resolveSpaceScope(account, scope.spaceId)
 		return space.documents.map(doc => ({ doc, spaceId: space.$jazz.id }))
 	}
 	let personalDocuments = includeInactive

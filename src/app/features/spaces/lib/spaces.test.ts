@@ -1193,6 +1193,38 @@ describe("Document move permissions", () => {
 		firstSpace.documents.$jazz.push(doc)
 	})
 
+	test("a read-only destination leaves the document in its original space", async () => {
+		let { root } = await collaborator.$jazz.ensureLoaded({
+			resolve: { root: { spaces: true } },
+		})
+		let destination = createSpace("Read only", root)
+		destination.$jazz.owner.addMember(adminAccount, "reader")
+		let me = await adminAccount.$jazz.ensureLoaded({
+			resolve: {
+				root: { documents: true, spaces: { $each: { documents: true } } },
+			},
+		})
+		let readOnly = await Space.load(destination.$jazz.id, {
+			loadAs: adminAccount,
+			resolve: { documents: true },
+		})
+		if (!readOnly.$isLoaded || !me.root.spaces)
+			throw new Error("Missing destination")
+		me.root.spaces.$jazz.push(readOnly)
+		await expect(
+			moveDocumentToSpace({
+				doc,
+				me,
+				currentSpaceId: firstSpace.$jazz.id,
+				destination: { id: readOnly.$jazz.id, name: readOnly.name },
+			}),
+		).rejects.toThrow("write access")
+		expect(doc.spaceId).toBe(firstSpace.$jazz.id)
+		expect(
+			firstSpace.documents.some(item => item?.$jazz.id === doc.$jazz.id),
+		).toBe(true)
+	})
+
 	test("moving a doc between spaces revokes access from the old space", async () => {
 		let firstInvite = await createSpaceInvite(firstSpace, "writer")
 		await acceptSpaceInvite(

@@ -13,6 +13,8 @@ Offline-capable PWA built with Jazz (local-first sync), Astro, and React.
 
 ## Architecture
 
+- Aim for the same capabilities in the UI, CLI and MCP. Give application operations such as space management, sharing and moving between spaces explicit commands and tools backed by shared logic. For settings stored in Markdown, such as folders, tags and pinning, document the frontmatter conventions and use general editing tools. The UI can offer shortcuts.
+
 - **Framework:** Astro 7 with React 19 integration
 - **Routing:** Tanstack Router (auto-generated route tree)
 - **Data:** Jazz (CoValues for documents, spaces, themes, presence)

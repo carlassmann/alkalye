@@ -104,6 +104,8 @@ Assign a theme by editing the target document's `theme` frontmatter through `doc
 
 ## Documents
 
+Folders, tags and pinning live in Markdown frontmatter (`path: Work/Notes`, `tags: review, team`, `pinned: true`). Read the document first and preserve unrelated fields. Space membership and access are separate from Markdown. Use `space list` to disambiguate duplicate space names by ID.
+
 Documents are markdown with a title derived from the first heading or frontmatter.
 
 ```bash
@@ -125,7 +127,8 @@ alkalye doc list
 # List all docs (personal + spaces)
 alkalye doc list --scope all
 
-# List docs in a specific space
+# Use a unique space name or ID with list, create and move
+alkalye doc list --scope "space:Team Docs"
 alkalye doc list --scope space:<space-id>
 
 # Find documents tagged "review" in Work or its subfolders
@@ -141,13 +144,20 @@ alkalye doc content <doc-id> | head -20
 # Show metadata
 alkalye doc get <doc-id>
 
+# Search all active documents. Returns the first matching line in up to 20 documents.
+alkalye doc search "launch date" --json
+
+# Append on a new line or change a unique, literal passage
+alkalye doc append <doc-id> --content "Review on Friday"
+alkalye doc replace <doc-id> --old "path: Drafts" --new "path: Published"
+
 # Update content
 cat updated.md | alkalye doc update <doc-id> --stdin
 
 # Rename
 alkalye doc rename <doc-id> --title "New Title"
 
-# Move between personal and space
+# Moving between spaces changes access for space members
 alkalye doc move <doc-id> --scope space:<space-id>
 alkalye doc move <doc-id> --scope personal
 

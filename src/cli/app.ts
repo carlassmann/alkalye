@@ -1,4 +1,4 @@
-import { Command, Options } from "@effect/cli"
+import { Args, Command, Options } from "@effect/cli"
 import { version as packageVersion } from "@/cli/version"
 import { descriptions } from "@/cli/help"
 import {
@@ -45,6 +45,13 @@ import {
 	buildSpacePublicLink,
 } from "@/app/features/sharing"
 import { setDocumentTitle } from "@/cli/document-title"
+import {
+	appendText,
+	replaceText,
+	searchDocuments,
+	createSpaceScopedDoc,
+} from "@/cli/document-tools"
+import type { CliConfig } from "@/cli/config"
 import { docAssetCommand } from "@/cli/assets"
 import { docCommentCommand } from "@/cli/doc-comments"
 import { docExportCommand } from "@/cli/export"
@@ -85,9 +92,9 @@ import {
 } from "@/cli/jazz"
 import { printContent } from "@/cli/output"
 import {
-	createSpaceScopedDoc,
 	findDocument,
 	findSpace,
+	resolveSpaceScope,
 	getOptionString,
 	inspectInvite,
 	listDocs,
@@ -395,52 +402,94 @@ let docCreate = Command.make(
 			let doc =
 				scope.kind === "personal"
 					? await createPersonalDocument(account, content)
-					: await createSpaceScopedDoc(account, scope.spaceId, content)
-			await syncMutation(jazz, config.timeoutMs)
-			await jazz.done()
-			return summarizeDoc(
-				doc,
-				scope.kind === "space" ? scope.spaceId : undefined,
-			)
-		}),
-)
-
-let docUpdate = Command.make(
-	"update",
-	{
-		...globalOptions,
-		docId: docIdArg,
-		content: contentOption,
-		contentFile: contentFileOption,
-		stdin: stdinOption,
-		sync: syncOption,
-	},
-	args =>
-		runCommand("doc.update", args, async config => {
-			let content = await readRequiredContentInput(
-				args.content,
-				args.contentFile,
-				args.stdin,
-			)
-			let jazz = await createAuthenticatedJazz(config)
-			let doc = await loadDocumentForMutation(
-				jazz,
-				args.docId,
-				config.timeoutMs,
-			)
-			if (!canEdit(doc))
-				throw new PermissionError({ message: "Document is read-only" })
-			if (doc.content.toString() === content) {
-				await jazz.done()
-				return summarizeDoc(doc)
-			}
-			await replaceCliDocumentContent(doc, content)
-			doc.$jazz.set("updatedAt", new Date())
-			syncDocumentMetadata(doc)
+					: await createSpaceScopedDoc(
+							account,
+							resolveSpaceScope(account, scope.spaceId).$jazz.id,
+							content,
+						)
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
 			return summarizeDoc(doc)
 		}),
+)
+
+let docSearch = Command.make(
+	"search",
+	{ ...globalOptions, query: Args.text({ name: "query" }) },
+	args =>
+		runCommand("doc.search", args, async config => {
+			let jazz = await createAuthenticatedJazz(config)
+			try {
+				return await searchDocuments(jazz.account, args.query)
+			} finally {
+				await jazz.done()
+			}
+		}),
+)
+
+async function editDocument(
+	config: CliConfig,
+	docId: string,
+	edit: (current: string) => string,
+) {
+	let jazz = await createAuthenticatedJazz(config)
+	try {
+		let doc = await loadDocumentForMutation(jazz, docId, config.timeoutMs)
+		if (!canEdit(doc))
+			throw new PermissionError({ message: "Document is read-only" })
+		let current = doc.content.toString()
+		let next = edit(current)
+		if (current !== next) {
+			await replaceCliDocumentContent(doc, next)
+			doc.$jazz.set("updatedAt", new Date())
+			syncDocumentMetadata(doc)
+			await syncMutation(jazz, config.timeoutMs)
+		}
+		return summarizeDoc(doc)
+	} finally {
+		await jazz.done()
+	}
+}
+
+function contentCommand(name: "update" | "append") {
+	return Command.make(
+		name,
+		{
+			...globalOptions,
+			docId: docIdArg,
+			content: contentOption,
+			contentFile: contentFileOption,
+			stdin: stdinOption,
+			sync: syncOption,
+		},
+		args =>
+			runCommand(`doc.${name}`, args, async config => {
+				let content = await readRequiredContentInput(
+					args.content,
+					args.contentFile,
+					args.stdin,
+				)
+				return editDocument(config, args.docId, current =>
+					name === "append" ? appendText(current, content) : content,
+				)
+			}),
+	)
+}
+
+let docReplace = Command.make(
+	"replace",
+	{
+		...globalOptions,
+		docId: docIdArg,
+		oldText: Options.text("old"),
+		newText: Options.text("new"),
+	},
+	args =>
+		runCommand("doc.replace", args, config =>
+			editDocument(config, args.docId, current =>
+				replaceText(current, args.oldText, args.newText),
+			),
+		),
 )
 
 let docRename = Command.make(
@@ -451,27 +500,11 @@ let docRename = Command.make(
 		title: titleOption,
 	},
 	args =>
-		runCommand("doc.rename", args, async config => {
-			let jazz = await createAuthenticatedJazz(config)
-			let doc = await loadDocumentForMutation(
-				jazz,
-				args.docId,
-				config.timeoutMs,
-			)
-			if (!canEdit(doc))
-				throw new PermissionError({ message: "Document is read-only" })
-			let nextContent = setDocumentTitle(doc.content.toString(), args.title)
-			if (doc.content.toString() === nextContent) {
-				await jazz.done()
-				return summarizeDoc(doc)
-			}
-			await replaceCliDocumentContent(doc, nextContent)
-			doc.$jazz.set("updatedAt", new Date())
-			syncDocumentMetadata(doc)
-			await syncMutation(jazz, config.timeoutMs)
-			await jazz.done()
-			return summarizeDoc(doc)
-		}),
+		runCommand("doc.rename", args, config =>
+			editDocument(config, args.docId, current =>
+				setDocumentTitle(current, args.title),
+			),
+		),
 )
 
 let docMove = Command.make(
@@ -480,7 +513,7 @@ let docMove = Command.make(
 		...globalOptions,
 		docId: docIdArg,
 		scope: Options.text("scope").pipe(
-			Options.withDescription("Destination: personal or space:<id>."),
+			Options.withDescription("Destination: personal or space:<id-or-name>."),
 		),
 	},
 	args =>
@@ -489,24 +522,19 @@ let docMove = Command.make(
 			let account = await loadAccount(jazz, config.timeoutMs)
 			let located = await findDocument(account, args.docId)
 			let nextScope = parseDocScope(args.scope)
+			let target =
+				nextScope.kind === "space"
+					? resolveSpaceScope(account, nextScope.spaceId)
+					: null
 			await moveDocumentToSpace({
 				doc: located.doc,
-				destination:
-					nextScope.kind === "personal"
-						? null
-						: {
-								id: nextScope.spaceId,
-								name: findSpace(account, nextScope.spaceId).name,
-							},
-				currentSpaceId: located.space?.$jazz.id,
+				destination: target ? { id: target.$jazz.id, name: target.name } : null,
+				currentSpaceId: located.doc.spaceId,
 				me: account,
 			})
 			await syncMutation(jazz, config.timeoutMs)
 			await jazz.done()
-			return summarizeDoc(
-				located.doc,
-				nextScope.kind === "space" ? nextScope.spaceId : undefined,
-			)
+			return summarizeDoc(located.doc)
 		}),
 )
 
@@ -779,7 +807,10 @@ let docCommand = Command.make("doc").pipe(
 		docGet,
 		docContent,
 		docCreate,
-		docUpdate,
+		docSearch,
+		contentCommand("update"),
+		contentCommand("append"),
+		docReplace,
 		docRename,
 		docMove,
 		docDelete,
