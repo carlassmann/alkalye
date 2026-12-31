@@ -134,7 +134,7 @@ function createAlkalyeServer(credential: string | undefined) {
 				let targets = filter.spaceId
 					? [resolveSpace(available, filter.spaceId)]
 					: available
-				let personal = []
+				let personal: ReturnType<typeof documentSummary>[] = []
 				if (!filter.spaceId) {
 					let { root } = await account.$jazz.ensureLoaded({
 						resolve: {
