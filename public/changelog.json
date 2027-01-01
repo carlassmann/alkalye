@@ -1,5 +1,14 @@
 [
 	{
+		"id": 175,
+		"date": "2027-01-01",
+		"title": "Open files in the installed app",
+		"notes": [
+			"Open one or more Markdown or text files from your file manager, even when Alkalye is already running. Reopening a file selects its existing sidebar entry."
+		],
+		"pr": 88
+	},
+	{
 		"id": 174,
 		"date": "2026-12-31",
 		"title": "Search notes and edit a passage from the CLI or MCP",
