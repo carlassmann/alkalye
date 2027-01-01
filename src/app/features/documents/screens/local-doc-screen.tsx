@@ -170,47 +170,23 @@ function LocalDocScreen() {
 	let [isPreview, setIsPreview] = useState(false)
 
 	useEffect(() => {
-		async function init() {
-			await waitForLocalFileHydration()
-			let result = await tryCatch(consumeLaunchQueue())
-			if (!result.ok) {
-				toast.error(
-					t("doc.localFile.failedToOpen") + " " + result.error.message,
-				)
-				setInitialized(true)
-				return
-			}
-			if (result.value) {
-				let currentState = useLocalFileStore.getState()
-				let activeFile = currentState.getActiveFile()
+		void waitForLocalFileHydration().then(() => setInitialized(true))
+	}, [])
 
-				if (activeFile && activeFile.hasUnsavedChanges) {
-					let confirmed = window.confirm(t("doc.localFile.confirmUnsaved"))
-					if (!confirmed) {
-						setInitialized(true)
-						return
-					}
-				}
-
-				if (activeFile) {
-					await saveCurrentFile(activeFile.id, t)
-				}
-
-				currentState.addFile({
-					id: result.value.id,
-					filename: result.value.filename,
-					lastOpened: Date.now(),
-					lastModified: result.value.lastModified,
-					content: result.value.content,
-					lastSavedContent: result.value.content,
-					hasUnsavedChanges: false,
-					isActive: true,
-				})
-			}
-			setInitialized(true)
-		}
-		void init()
-	}, [t])
+	useEffect(() => {
+		if (!initialized) return
+		return consumeLaunchQueue(
+			async () => {
+				let activeFile = useLocalFileStore.getState().getActiveFile()
+				if (!activeFile?.hasUnsavedChanges) return true
+				if (!window.confirm(t("doc.localFile.confirmUnsaved"))) return false
+				return saveCurrentFile(activeFile.id, t)
+			},
+			error => {
+				toast.error(t("doc.localFile.failedToOpen") + " " + error.message)
+			},
+		)
+	}, [initialized, t])
 
 	useEffect(() => {
 		if (!initialized) return

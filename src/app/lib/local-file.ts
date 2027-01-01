@@ -1419,6 +1419,13 @@ async function refreshLocalFile(id: string): Promise<boolean> {
 	if (!entry || !handle) return false
 	let disk = await readFileFromHandle(handle)
 	if (!disk) return false
+	return reconcileLocalFile(id, disk)
+}
+
+function reconcileLocalFile(
+	id: string,
+	disk: { content: string; lastModified: number },
+): boolean {
 	useLocalFileStore.getState().setFileLastModified(id, disk.lastModified)
 	let current = useLocalFileStore.getState().getFileById(id)
 	if (!current) return false
@@ -1717,69 +1724,63 @@ async function saveLocalFileAs(
 	}
 }
 
-async function consumeLaunchQueue(): Promise<{
-	handle: FileSystemFileHandle
-	content: string
-	filename: string
-	lastModified: number
-	id: string
-} | null> {
-	return new Promise(resolve => {
-		if (!window.launchQueue) {
-			resolve(null)
+async function findIndividualFileId(handle: FileSystemFileHandle) {
+	let handles = await getHandleMap()
+	for (let file of useLocalFileStore.getState().files) {
+		if (file.workspaceId) continue
+		let existing = handles[file.id]
+		if (!existing) continue
+		let same = await tryCatch(handle.isSameEntry(existing))
+		if (same.ok && same.value) return file.id
+	}
+}
+
+function consumeLaunchQueue(
+	beforeOpen: () => Promise<boolean>,
+	onError: (error: Error) => void,
+) {
+	let disposed = false
+	let pending = Promise.resolve()
+	window.launchQueue?.setConsumer(({ files }) => {
+		for (let handle of files) {
+			pending = pending.then(async () => {
+				if (disposed) return
+				let result = await tryCatch(open(handle))
+				if (!result.ok && !disposed) onError(result.error)
+			})
+		}
+	})
+
+	async function open(handle: FileSystemFileHandle) {
+		let id = (await findIndividualFileId(handle)) ?? crypto.randomUUID()
+		if (disposed) return
+		if (id !== useLocalFileStore.getState().activeFileId) {
+			if (!(await beforeOpen()) || disposed) return
+		}
+		let file = await readFileFromHandle(handle)
+		if (!file || disposed) return
+		await saveHandleToDB(id, handle)
+		if (disposed) return
+		let state = useLocalFileStore.getState()
+		if (state.getFileById(id)) {
+			reconcileLocalFile(id, file)
+			state.setSelectedWorkspaceId(null)
+			state.markFileActive(id)
 			return
 		}
-
-		let consumed = false
-
-		window.launchQueue.setConsumer(async launchParams => {
-			if (consumed) return
-			consumed = true
-
-			if (launchParams.files.length === 0) {
-				resolve(null)
-				return
-			}
-
-			let handle = launchParams.files[0]
-
-			let fileResult = await tryCatch(handle.getFile())
-			if (!fileResult.ok) {
-				toast.error(
-					"Failed to read launched file. Please try opening it manually.",
-				)
-				resolve(null)
-				return
-			}
-
-			let contentResult = await tryCatch(fileResult.value.text())
-			if (!contentResult.ok) {
-				toast.error(
-					"Failed to read launched file content. The file may be corrupted.",
-				)
-				resolve(null)
-				return
-			}
-
-			let id = crypto.randomUUID()
-			await saveHandleToDB(id, handle)
-
-			resolve({
-				handle,
-				content: contentResult.value,
-				filename: fileResult.value.name,
-				lastModified: fileResult.value.lastModified,
-				id,
-			})
+		state.addFile({
+			...file,
+			id,
+			lastOpened: Date.now(),
+			lastSavedContent: file.content,
+			hasUnsavedChanges: false,
+			isActive: true,
 		})
+	}
 
-		setTimeout(() => {
-			if (!consumed) {
-				consumed = true
-				resolve(null)
-			}
-		}, 100)
-	})
+	return () => {
+		disposed = true
+	}
 }
 
 type StorageValue<T> = {

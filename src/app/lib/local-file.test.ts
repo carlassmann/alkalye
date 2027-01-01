@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 let records = new Map<string, unknown>()
 vi.mock("idb-keyval", () => ({
@@ -12,6 +12,8 @@ vi.mock("idb-keyval", () => ({
 }))
 
 import {
+	consumeLaunchQueue,
+	getHandleFromDB,
 	resolveLocalFileConflict,
 	readDirectoryFile,
 	resolveLocalFileId,
@@ -101,6 +103,60 @@ class TestHandle implements FileSystemFileHandle {
 beforeEach(() => {
 	records.clear()
 	useLocalFileStore.getState().reset()
+})
+
+function setupLaunchQueue() {
+	let setConsumer = vi.fn<LaunchQueue["setConsumer"]>()
+	vi.stubGlobal("launchQueue", { setConsumer })
+	let onError = vi.fn()
+	let dispose = consumeLaunchQueue(async () => true, onError)
+	onTestFinished(() => {
+		dispose()
+		vi.unstubAllGlobals()
+		expect(onError).not.toHaveBeenCalled()
+	})
+	let [[launch]] = setConsumer.mock.calls
+	return { launch, dispose }
+}
+
+it("reuses the same file on PWA relaunch and keeps other files with the same name", async () => {
+	let { launch } = setupLaunchQueue()
+	let original = new TestHandle("first")
+	let other = new TestHandle("second")
+	launch({ files: [original, other] })
+	await vi.waitFor(() => {
+		expect(useLocalFileStore.getState().files).toHaveLength(2)
+	})
+	let [first] = useLocalFileStore.getState().files
+	let reopened = new TestHandle("changed on disk")
+	reopened.isSameEntry = async handle => handle === original
+	launch({ files: [reopened] })
+	await vi.waitFor(() => {
+		expect(useLocalFileStore.getState().getActiveFile()?.content).toBe(
+			"changed on disk",
+		)
+	})
+	expect(useLocalFileStore.getState().files).toHaveLength(2)
+	expect(useLocalFileStore.getState().activeFileId).toBe(first.id)
+	expect(await getHandleFromDB(first.id)).toBe(reopened)
+})
+
+it("opens files in order after an empty PWA launch and stops on unmount", async () => {
+	let { launch, dispose } = setupLaunchQueue()
+	launch({ files: [] })
+	launch({ files: [new TestHandle("first")] })
+	launch({ files: [new TestHandle("second"), new TestHandle("third")] })
+	await vi.waitFor(() => {
+		expect(useLocalFileStore.getState().getActiveFile()?.content).toBe("third")
+	})
+	dispose()
+	launch({ files: [new TestHandle("ignored")] })
+	await new Promise(resolve => setTimeout(resolve, 0))
+	expect(useLocalFileStore.getState().files.map(file => file.content)).toEqual([
+		"first",
+		"second",
+		"third",
+	])
 })
 
 describe("local file saves", () => {
